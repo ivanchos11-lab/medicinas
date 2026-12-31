@@ -74,7 +74,7 @@ table{width:100%;border-collapse:collapse;margin-top:10px;font-size:15px}th,td{p
 <div id="app"><p class="cargando">Abriendo…</p></div>
 <dialog id="hoja"></dialog>
 <div id="aviso" role="status" aria-live="polite"></div>
-<script>window.MED={inicio:false,instalable:true};window.ICONO="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj48cmVjdCB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgZmlsbD0iIzFiM2ZhOCIvPjxnIHRyYW5zZm9ybT0icm90YXRlKC00NSAyNTYgMjU2KSI+PHJlY3QgeD0iMTA2IiB5PSIxODYiIHdpZHRoPSIzMDAiIGhlaWdodD0iMTQwIiByeD0iNzAiIGZpbGw9IiNmZmYiLz48cGF0aCBkPSJNMjU2IDE4Nmg4MGE3MCA3MCAwIDAgMSAwIDE0MGgtODB6IiBmaWxsPSIjZmZkMjNmIi8+PHBhdGggZD0iTTE0NiAyMjZhNDAgNDAgMCAwIDEgMzAtMTRoNTAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2M5ZDZmZiIgc3Ryb2tlLXdpZHRoPSIxNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PC9nPjwvc3ZnPgo="</script>
+<script>window.MED={inicio:false,instalable:true,servidor:"https://script.google.com/macros/s/AKfycbzhNEx6IA1xRCGbScBHqeSbv0mOYjjIFqyCa6UYrwkWatGfUmtSeArr3gdsKDLgoR-IsQ/exec"};window.ICONO="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj48cmVjdCB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgZmlsbD0iIzFiM2ZhOCIvPjxnIHRyYW5zZm9ybT0icm90YXRlKC00NSAyNTYgMjU2KSI+PHJlY3QgeD0iMTA2IiB5PSIxODYiIHdpZHRoPSIzMDAiIGhlaWdodD0iMTQwIiByeD0iNzAiIGZpbGw9IiNmZmYiLz48cGF0aCBkPSJNMjU2IDE4Nmg4MGE3MCA3MCAwIDAgMSAwIDE0MGgtODB6IiBmaWxsPSIjZmZkMjNmIi8+PHBhdGggZD0iTTE0NiAyMjZhNDAgNDAgMCAwIDEgMzAtMTRoNTAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2M5ZDZmZiIgc3Ryb2tlLXdpZHRoPSIxNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PC9nPjwvc3ZnPgo="</script>
 <script>
 'use strict';
 {
@@ -120,11 +120,12 @@ async function api(f, a = {}, conToken = true) {
 const idServidor = t => String(t || '').match(/(?:\/s\/|^|s=)([\w-]{30,})(?:\/exec)?\/?(?:[?#].*)?$/)?.[1];
 /* El iPhone separa lo guardado en Safari de la app instalada. Sin manifiesto, el icono conserva el enlace completo y la app abre ya conectada. */
 const IPHONE = /iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-if (PWA && IPHONE) { document.querySelector('link[rel=manifest]')?.remove(); const s = guardado.leer('servidor'); if (s && !location.hash) history.replaceState(null, '', '#s=' + s) }
-let servidor = PWA ? guardado.leer('servidor') : null, instalador = null;
-if (PWA) { const n = idServidor(location.hash.slice(1)); if (n && (!token || !servidor)) { servidor = n; guardado.poner('servidor', n) } if (n && !IPHONE) history.replaceState(null, '', location.pathname) }
+const FIJO = idServidor(window.MED?.servidor); /* dirección ya incluida en la app: nadie tiene que pegarla */
+if (PWA && IPHONE && !FIJO) { document.querySelector('link[rel=manifest]')?.remove(); const s = guardado.leer('servidor'); if (s && !location.hash) history.replaceState(null, '', '#s=' + s) }
+let servidor = PWA ? FIJO || guardado.leer('servidor') : null, instalador = null;
+if (PWA && !FIJO) { const n = idServidor(location.hash.slice(1)); if (n && (!token || !servidor)) { servidor = n; guardado.poner('servidor', n) } if (n && !IPHONE) history.replaceState(null, '', location.pathname) }
 const instalada = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-const enlace = () => `${location.origin}${location.pathname}#s=${servidor}`;
+const enlace = () => `${location.origin}${location.pathname}${FIJO ? '' : '#s=' + servidor}`;
 async function llamar(f, a) {
   let r, t;
   /* Texto simple: así el navegador no hace una consulta previa que Apps Script no sabe responder. */
@@ -289,7 +290,7 @@ async function entrada() {
   if (PWA && servidor) try { window.MED.inicio = await api('inicio', {}, false) } catch (e) { pintarEntrada(); APP.querySelector('.error').textContent = e.message; return }
   pintarEntrada();
 }
-const comoInstalar = () => PWA && !instalada() && h`<div class="instalar">${instalador ? h`<button type="button" class="si" data-a="instalar">Instalar en este celular</button>` : IPHONE ? h`<p><b>Para instalarla:</b> en Safari toque Compartir y luego “Agregar a inicio”. Después ábrala desde el icono. Si pide la dirección, pegue el enlace que le enviaron.</p>` : h`<p><b>Para instalarla:</b> en Chrome toque ⋮ y luego “Instalar aplicación” o “Agregar a la pantalla principal”.</p>`}</div>`;
+const comoInstalar = () => PWA && !instalada() && h`<div class="instalar">${instalador ? h`<button type="button" class="si" data-a="instalar">Instalar en este celular</button>` : IPHONE ? h`<p><b>Para instalarla:</b> en Safari toque Compartir y luego “Agregar a inicio”. Después ábrala desde el icono y entre ahí.${!FIJO && ' Si pide la dirección, pegue el enlace que le enviaron.'}</p>` : h`<p><b>Para instalarla:</b> en Chrome toque ⋮ y luego “Instalar aplicación” o “Agregar a la pantalla principal”.</p>`}</div>`;
 function pintarEntrada() {
   if (PWA && !servidor) {
     APP.innerHTML = h`<div class="entrada"><header><img src="${window.ICONO}" alt=""><h1>Control de medicinas</h1></header><div class="caja"><form data-f="conectar"><h2>Conectar con la familia</h2><p class="sub">Pegue la dirección que le envió el administrador.</p><label>Dirección<input id="e-dir" name="dir" required autocomplete="off" autocapitalize="off"></label><p class="error"></p><button class="si">Continuar</button></form></div></div>`.s; return;
