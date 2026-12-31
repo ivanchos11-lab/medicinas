@@ -32,7 +32,7 @@ input,select,textarea{display:block;width:100%;min-height:48px;margin-top:4px;pa
 .cab{background:var(--azul);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 16px 16px}
 .cab>div{max-width:680px;margin:auto}.cab .yo{font-size:15px;opacity:.9}
 .cab select{background:transparent;border:0;border-radius:8px;color:#fff;font-size:28px;font-weight:700;padding:0;min-height:44px}.cab option{color:#111a38;background:#fff}
-.dia{display:flex;align-items:center;gap:8px;margin-top:8px}.dia b{flex:1;text-align:center;font-size:19px}.dia button{background:#ffffff26;color:#fff;min-width:48px;padding:0 12px}
+.usuario{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:10px;margin-bottom:10px;border-bottom:1px solid #ffffff40}.usuario span{overflow-wrap:anywhere}.usuario button{flex:none;min-height:44px;padding:4px 14px;font-size:15px;background:#ffffff26;color:#fff}.dia{display:flex;align-items:center;gap:8px;margin-top:8px}.dia b{flex:1;text-align:center;font-size:19px}.dia button{background:#ffffff26;color:#fff;min-width:48px;padding:0 12px}
 main{max-width:680px;margin:auto;padding:18px 16px calc(100px + env(safe-area-inset-bottom))}
 .muestra{background:var(--sol);color:#111a38;padding:8px 16px;text-align:center;font-size:15px}
 .avance{display:flex;align-items:baseline;gap:10px}.avance b{font-size:40px;line-height:1}
@@ -219,7 +219,7 @@ function pintar() {
   const tab = (v, t) => h`<button data-a="ir" data-v="${v}" ${vista === v ? new Html('aria-current="page"') : ''}>${t}</button>`;
   const lista = D.pacientes.filter(p => p.activo);
   APP.innerHTML = h`${MUESTRA && h`<p class="muestra">Versión de muestra: los datos son inventados y se borran al cerrar.</p>`}
-  <header class="cab"><div><p class="yo">Medicinas de</p>
+  <header class="cab"><div><div class="usuario"><span>Usuario: <b>${D.yo.nombre}</b></span><button data-a="salir">Cerrar sesión</button></div><p class="yo">Medicinas de</p>
     ${lista.length > 1 ? h`<select id="paciente" aria-label="Persona">${lista.map(p => h`<option value="${p.id}" ${p.id === D.paciente_id ? new Html('selected') : ''}>${p.nombre}</option>`)}</select>` : h`<h1>${paciente()?.nombre || 'la familia'}</h1>`}
     ${vista === 'hoy' && h`<div class="dia"><button data-a="dia" data-n="-1" aria-label="Día anterior">‹</button><b>${fechaLarga(fecha)}</b><button data-a="dia" data-n="1" aria-label="Día siguiente" ${fecha >= hoy() ? new Html('disabled') : ''}>›</button></div>`}
   </div></header>
@@ -260,7 +260,7 @@ const horario = m => !m.activo ? 'Suspendida' : !m.horas?.length ? 'Solo cuando 
 const verMedicinas = () => h`<h2>Medicinas</h2><p class="fila"><button class="si" data-a="medicina">Agregar medicina</button></p>
   <ul class="lista">${[...D.medicinas].sort((a, b) => b.activo - a.activo).map(m => h`<li class="${m.activo ? '' : 'off'}">${foto(m, true)}<div style="flex:1"><h3>${m.nombre}</h3><p>${m.dosis}</p><p class="sub">${horario(m)}${m.indicaciones && h`<br>${m.indicaciones}`}${m.activo && !m.foto_v && h`<br>Sin foto`}</p></div><button data-a="medicina" data-id="${m.id}">Cambiar</button></li>`)}</ul>${!D.medicinas.length && h`<p class="sub">Todavía no hay medicinas.</p>`}`;
 function verAjustes() {
-  const yo = h`<section><h2>Mi cuenta</h2><p>${D.yo.nombre}</p><p class="fila"><button data-a="salir">Salir de este celular</button></p></section>`;
+  const yo = h`<section><h2>Mi cuenta</h2><p>${D.yo.nombre}</p><p class="fila"><button data-a="salir">Cerrar sesión</button></p></section>`;
   if (!D.yo.es_admin) return h`${comoInstalar()}${yo}`;
   const fila = (x, a, s) => h`<li class="${x.activo ? '' : 'off'}"><div><h3>${x.nombre}</h3><p class="sub">${s}${!x.activo && ' Desactivada'}</p></div><button data-a="${a}" data-id="${x.id}">Cambiar</button></li>`;
   return h`${comoInstalar()}<section><h2>Personas a cuidar</h2><ul class="lista">${D.pacientes.map(p => fila(p, 'paciente', p.nota))}</ul><p class="fila"><button data-a="paciente">Agregar persona a cuidar</button></p></section>
@@ -306,7 +306,7 @@ function pintarEntrada() {
 /* ---------- hojas ---------- */
 let ctx = {};
 function hoja(f, titulo, cuerpo, boton = 'Guardar', mas = '') {
-  HOJA.innerHTML = h`<form data-f="${f}"><h2 id="h-t">${titulo}</h2>${cuerpo}<p class="error" role="alert"></p><div class="fila">${boton && h`<button class="si" value="ok">${boton}</button>`}${mas}<button type="button" data-a="cerrar">Cerrar</button></div></form>`.s;
+  HOJA.innerHTML = h`<form data-f="${f}"><h2 id="h-t">${titulo}</h2>${cuerpo}<p class="error" role="alert"></p><div class="fila">${boton && h`<button class="si" value="ok">${boton}</button>`}${mas}<button type="button" data-a="cerrar">${f === 'salir' ? 'Volver' : 'Cerrar'}</button></div></form>`.s;
   HOJA.setAttribute('aria-labelledby', 'h-t'); if (!HOJA.open) HOJA.showModal(); HOJA.scrollTop = 0;
 }
 const quien = t => h`<label>${t}<select id="c-quien" name="responsable_id">${D.equipo.filter(u => u.activo).map(u => h`<option value="${u.id}" ${u.id === D.yo.id ? new Html('selected') : ''}>${u.nombre}</option>`)}</select></label>`;
@@ -365,12 +365,17 @@ const acciones = {
   async instalar() { const i = instalador; if (!i) return; i.prompt(); if ((await i.userChoice).outcome === 'accepted') { instalador = null; avisar('Listo. Ábrala desde el icono Medicinas') } },
   async compartir() { const t = 'Control de medicinas. Abra este enlace e instale la aplicación: ' + enlace(); try { if (navigator.share) return await navigator.share({ text: t }); await navigator.clipboard.writeText(t); avisar('Enlace copiado') } catch (e) { if (e.name !== 'AbortError') hoja('', 'Enlace de la aplicación', h`<p style="overflow-wrap:anywhere">${enlace()}</p>`, '') } },
   quitarCola(b) { guardado.poner('cola', cola().filter(x => x.id !== b.dataset.id)); pintar() },
-  async salir(b) { if (MUESTRA) return avisar('En la muestra no hay sesión que cerrar'); if (!b.dataset.seguro) { b.dataset.seguro = 1; b.textContent = cola().length ? 'Hay anotaciones sin enviar. Toque otra vez para salir' : 'Toque otra vez para salir'; return } await api('salir').catch(() => { }); cerrar() }
+  salir() {
+    if (MUESTRA) return avisar('En la muestra no hay sesión que cerrar');
+    const n = cola().filter(x => x._de === D.yo.id && !x._error).length;
+    hoja('salir', '¿Cerrar la sesión?', h`<p>${D.yo.nombre}, para volver a entrar necesita su cédula y su clave de 6 números.</p>${n > 0 && h`<p class="pend" style="margin-top:14px">Hay ${n} sin enviar por falta de señal. Se enviarán cuando usted vuelva a entrar en este celular.</p>`}`, 'Cerrar sesión');
+  }
 };
 const verPrevia = s => { const i = document.getElementById('previa'); i.hidden = !s; i.src = s; document.getElementById('m-quitar').hidden = !s };
 const cajaHora = v => h`<input type="time" name="horas" aria-label="Hora" value="${v}">`;
 const activo = x => h`<label>Estado<select id="x-act" name="activo"><option value="si">Activa</option><option value="" ${x.activo ? '' : new Html('selected')}>Desactivada</option></select></label>`;
 const formularios = {
+  async salir() { await api('salir').catch(() => { }); cerrar() },
   async conectar(f) { const n = idServidor(f.get('dir').trim()); if (!n) throw new Error('Esa dirección no es válida. Debe terminar en /exec o ser el enlace que le enviaron.'); servidor = n; if (IPHONE) history.replaceState(null, '', '#s=' + n); try { window.MED.inicio = await api('inicio', {}, false) } catch (e) { servidor = null; throw e } guardado.poner('servidor', n); pintarEntrada() },
   async entrar(f) { const r = await api('entrar', { p_cedula: f.get('cedula'), p_pin: f.get('pin') }, false); if (r.error) throw new Error(r.error); await iniciar(r.token) },
   async crear(f) { const r = await api('crear_admin', { p_codigo: f.get('codigo'), p_nombre: f.get('nombre'), p_cedula: f.get('cedula'), p_pin: f.get('pin') }, false); window.MED.inicio = false; await iniciar(r.token) },
@@ -408,7 +413,7 @@ document.addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target, k = f.dataset.f; if (!k) return HOJA.close();
   const er = f.querySelector('.error'), bs = f.querySelectorAll('button'), datos = new FormData(f); er.textContent = '';
   bs.forEach(b => b.disabled = true);
-  try { const queda = await formularios[k](datos, e.submitter?.value); if (!/^(entrar|crear|conectar)$/.test(k)) { if (!queda) HOJA.close(); await cargar() } }
+  try { const queda = await formularios[k](datos, e.submitter?.value); if (!/^(entrar|crear|conectar|salir)$/.test(k)) { if (!queda) HOJA.close(); await cargar() } }
   catch (x) { er.textContent = x.message; bs.forEach(b => b.disabled = false) }
 });
 document.addEventListener('change', async e => {
