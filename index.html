@@ -326,8 +326,8 @@ function pintarEntrada() {
   APP.innerHTML = h`<div class="entrada"><header><img src="${window.ICONO}" alt=""><h1>Control de medicinas</h1></header><div class="caja"><form data-f="${c ? 'crear' : 'entrar'}">
   ${c ? h`<h2>Registro del administrador</h2><p class="sub">Se hace una sola vez.</p><label>Código de inicio<input id="e-codigo" name="codigo" required inputmode="numeric" autocomplete="off"></label><label>Nombre<input id="e-nombre" name="nombre" required minlength="2" maxlength="80" autocomplete="name"></label>` : h`<h2>Entrar</h2>`}
   <label>Cédula<input id="e-cedula" name="cedula" required inputmode="numeric" autocomplete="username"></label>
-  <label>${c ? 'Elija una clave de 6 números' : 'Clave de 6 números'}<input id="e-pin" name="pin" type="password" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" title="6 números" autocomplete="${c ? 'new-password' : 'current-password'}"></label>
-  <p class="error"></p><button class="si">${c ? 'Crear administrador' : 'Entrar'}</button>${comoInstalar()}${!c && h`<p class="sub" style="margin-top:16px">El administrador entrega la clave. Se escribe una sola vez en cada celular.</p>`}</form></div></div>`.s;
+  <label>${c ? 'Elija una clave de 6 números' : 'Clave'}<input id="e-pin" name="pin" type="password" required inputmode="numeric" ${c ? new Html('pattern="[0-9]{6}" maxlength="6" title="6 números"') : ''} autocomplete="${c ? 'new-password' : 'current-password'}"></label>
+  <p class="error"></p><button class="si">${c ? 'Crear administrador' : 'Entrar'}</button>${comoInstalar()}${!c && h`<p class="sub" style="margin-top:16px">Escriba la clave como se la indicó el administrador. Se entra una sola vez en cada celular.</p>`}</form></div></div>`.s;
 }
 
 /* ---------- hojas ---------- */
@@ -391,7 +391,7 @@ const acciones = {
   },
   usuario(b) {
     const u = D.equipo.find(x => x.id === b.dataset.id) || { nombre: '', cedula: '', activo: true }; ctx = { u };
-    hoja('usuario', u.id ? 'Cambiar datos' : 'Registrar enfermera o familiar', h`<label>Nombre<input id="u-nombre" name="nombre" required minlength="2" maxlength="80" value="${u.nombre}"></label><label>Cédula<input id="u-cedula" name="cedula" required inputmode="numeric" maxlength="20" value="${u.cedula}"></label>${u.id && !u.es_admin && activo(u)}${u.id && h`<div class="chips" style="margin-top:14px"><label><input type="checkbox" name="clave_nueva"><span>Darle una clave nueva</span></label></div>`}`);
+    hoja('usuario', u.id ? 'Cambiar datos' : 'Registrar enfermera o familiar', h`<label>Nombre<input id="u-nombre" name="nombre" required minlength="2" maxlength="80" value="${u.nombre}"></label><label>Cédula<input id="u-cedula" name="cedula" required inputmode="numeric" maxlength="20" value="${u.cedula}"></label>${u.id && !u.es_admin && activo(u)}${u.id && h`<div class="chips" style="margin-top:14px"><label><input type="checkbox" name="clave_nueva"><span>${u.es_admin ? 'Darle una clave nueva' : 'Cerrar su sesión en todos los celulares'}</span></label></div>`}`);
   },
   tipo(b) { per = { tipo: b.dataset.v, f: per.f }; cargarInforme() },
   per(b) { const [a, m] = per.f.split('-').map(Number), n = +b.dataset.n; let f = iso(new Date(a + (per.tipo === 'mes' ? 0 : n), m - 1 + (per.tipo === 'mes' ? n : 0), 1)).slice(0, 7); if (f > hoy().slice(0, 7)) f = hoy().slice(0, 7); per = { tipo: per.tipo, f }; cargarInforme() },
@@ -408,7 +408,7 @@ const acciones = {
   salir() {
     if (MUESTRA) return avisar('En la muestra no hay sesión que cerrar');
     const n = cola().filter(x => x._de === D.yo.id && !x._error).length;
-    hoja('salir', '¿Cerrar la sesión?', h`<p>${D.yo.nombre}, para volver a entrar necesita su cédula y su clave de 6 números.</p>${n > 0 && h`<p class="pend" style="margin-top:14px">Hay ${n} sin enviar por falta de señal. Se enviarán cuando usted vuelva a entrar en este celular.</p>`}`, 'Cerrar sesión');
+    hoja('salir', '¿Cerrar la sesión?', h`<p>${D.yo.nombre}, para volver a entrar necesita su cédula y su clave.</p>${n > 0 && h`<p class="pend" style="margin-top:14px">Hay ${n} sin enviar por falta de señal. Se enviarán cuando usted vuelva a entrar en este celular.</p>`}`, 'Cerrar sesión');
   }
 };
 const verPrevia = s => { const i = document.getElementById('previa'); i.hidden = !s; i.src = s; document.getElementById('m-quitar').hidden = !s };
@@ -451,6 +451,7 @@ const formularios = {
     const nombre = f.get('nombre'), cedula = f.get('cedula').replace(/[^0-9a-z]/gi, '');
     const r = await api('guardar_usuario', { p: { id: ctx.u.id, nombre, cedula, activo: !ctx.u.id || ctx.u.es_admin || !!f.get('activo'), clave_nueva: !!f.get('clave_nueva') } });
     if (r.pin) { hoja('', `Clave de ${nombre}`, h`<p class="clave">${r.pin}</p><p>Entréguesela solo a esa persona. Entra con su cédula y esta clave. Esta pantalla no se vuelve a mostrar; si se pierde, se le da una nueva.</p>`, ''); return true }
+    if (r.por_cedula) { hoja('', `${nombre} ya puede entrar`, h`<p>Debe escribir su número de cédula en las dos casillas:</p><p class="clave">${cedula}</p>`, ''); return true }
     avisar('Guardado');
   }
 };
