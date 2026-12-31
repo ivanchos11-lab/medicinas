@@ -46,7 +46,7 @@ figure{margin:12px 0}figure img,#previa{display:block;width:100%;max-height:38dv
 .lista li>div{overflow-wrap:anywhere}.off{opacity:.65}
 section+section{margin-top:32px}
 nav.pie{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--linea);display:flex;justify-content:center;padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
-nav.pie button{flex:1;max-width:170px;background:none;color:var(--sub);padding:6px 2px;font-size:15px}nav.pie button[aria-current]{background:var(--cielo);color:var(--ink)}
+nav.pie button{flex:1 1 auto;max-width:170px;background:none;color:var(--sub);padding:6px 3px;font-size:clamp(13px,3.7vw,15px)}nav.pie button[aria-current]{background:var(--cielo);color:var(--ink)}
 dialog{border:0;padding:0;background:var(--bg);color:var(--ink);width:min(560px,100%);max-width:100%;max-height:92dvh;margin:auto auto 0;border-radius:20px 20px 0 0;overflow:auto}
 dialog::backdrop{background:#0a1230a6}dialog form{padding:22px 18px calc(18px + env(safe-area-inset-bottom))}
 @media(min-width:620px){dialog{margin:auto;border-radius:20px}}
@@ -59,7 +59,9 @@ dialog::backdrop{background:#0a1230a6}dialog form{padding:22px 18px calc(18px + 
 .pend{background:var(--alertab);color:var(--alerta);border-radius:12px;padding:12px 14px;margin-bottom:14px}
 .entrada{min-height:100dvh;display:grid;grid-template-rows:auto 1fr;background:var(--azul)}.entrada header{color:#fff;padding:calc(56px + env(safe-area-inset-top)) 24px 32px;max-width:480px;width:100%;margin:auto}
 .entrada img{width:84px;height:84px;margin-bottom:18px;display:block}.entrada h1{font-size:40px}.entrada .caja{background:var(--bg);border-radius:24px 24px 0 0}.entrada form{max-width:480px;margin:auto;padding:24px}.entrada form>button{width:100%;margin-top:20px}
-.instalar{background:var(--cielo);border-radius:14px;padding:14px;margin:18px 0}.instalar button{width:100%}.clave{font-size:44px;font-weight:700;letter-spacing:.08em;text-align:center;background:var(--cielo);border-radius:14px;padding:14px;margin:14px 0}
+.instalar{background:var(--cielo);border-radius:14px;padding:14px;margin:18px 0}.instalar button{width:100%}.guardia{background:var(--cielo);border-radius:12px;padding:10px 14px;margin-bottom:16px}.dos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.semana{margin-top:12px}.semana section{display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;padding:12px;margin:0;border-bottom:1px solid var(--linea)}.semana .hoy{background:var(--cielo);border-radius:14px;border-bottom:0}.semana p{padding:4px 0}
+.turno{display:block;width:100%;text-align:start;background:var(--cielo);border-radius:10px;padding:10px 12px;font-weight:400}.hoy .turno{background:var(--bg)}.turno+.turno{margin-top:6px}.turno span{display:block;font-size:15px;color:var(--sub)}.turno.mio{outline:2px solid var(--accion)}.clave{font-size:44px;font-weight:700;letter-spacing:.08em;text-align:center;background:var(--cielo);border-radius:14px;padding:14px;margin:14px 0}
 .cifras{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--cielo);border-radius:18px;margin-top:14px}.cifras div{padding:14px 10px;text-align:center}.cifras b{display:block;font-size:34px;line-height:1.1}
 .barras{margin-top:12px}.barras div{display:grid;grid-template-columns:44px minmax(0,1fr) 84px;gap:8px;align-items:center;min-height:30px;font-size:15px}.barras i{display:flex;height:18px;background:var(--cielo);border-radius:4px;overflow:hidden}.barras u{background:var(--accion)}.barras s{background:var(--alerta)}.barras em{font-style:normal;text-align:end}
 table{width:100%;border-collapse:collapse;margin-top:10px;font-size:15px}th,td{padding:9px 4px;border-bottom:1px solid var(--linea);text-align:end;vertical-align:top}th:first-child,td:first-child{text-align:start;overflow-wrap:anywhere}
@@ -98,6 +100,7 @@ const hoy = () => iso(new Date()), hhmm = (d = new Date()) => `${p2(d.getHours()
 const mover = (f, n) => { const d = new Date(f + 'T12:00'); d.setDate(d.getDate() + n); return iso(d) };
 const hora = t => { const [a, b] = t.split(':'); return `${a % 12 || 12}:${b} ${a < 12 ? 'a. m.' : 'p. m.'}` };
 const fechaLarga = f => { const d = new Date(f + 'T12:00'), t = f === hoy() ? 'Hoy, ' : f === mover(hoy(), -1) ? 'Ayer, ' : DIAS[d.getDay()] + ' '; return `${t}${d.getDate()} de ${MESES[d.getMonth()]}` };
+const lunes = f => mover(f, -((new Date(f + 'T12:00').getDay() + 6) % 7));
 const uuid = () => crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
 let tAviso; const avisar = t => { const a = document.getElementById('aviso'); a.textContent = t; a.className = 'ver'; clearTimeout(tAviso); tAviso = setTimeout(() => a.className = '', 4500) };
 
@@ -184,7 +187,7 @@ async function registrar(p) {
 }
 
 /* ---------- estado ---------- */
-let D = null, vista = 'hoy', fecha = hoy(), ultimoHoy = hoy(), per = { tipo: 'mes', f: hoy().slice(0, 7) }, inf = null, sinSenal = false, turnoCarga = 0;
+let D = null, vista = 'hoy', fecha = hoy(), ultimoHoy = hoy(), per = { tipo: 'mes', f: hoy().slice(0, 7) }, inf = null, semana = lunes(hoy()), sem = null, sinSenal = false, turnoCarga = 0;
 async function cargar() {
   const n = ++turnoCarga;
   try {
@@ -207,6 +210,11 @@ async function cargarInforme() {
   const q = per; inf = null; pintar(); if (!D.paciente_id) return;
   try { const r = await pedirInforme(per.tipo === 'mes'); if (q === per) { inf = r; pintar() } } catch (e) { if (q === per) { inf = { error: e.message }; pintar() } }
 }
+async function cargarTurnos() {
+  const k = D.paciente_id + semana; if (sem?.k !== k) sem = null; pintar(); if (!D.paciente_id || !D.guardias) return;
+  let r; try { r = { k, l: await api('horario', { p_paciente: D.paciente_id, p_desde: mover(semana, -1), p_hasta: mover(semana, 6) }) } } catch (e) { r = { k, error: e.message } }
+  if (D && k === D.paciente_id + semana) { sem = r; if (vista === 'turnos') pintar() }
+}
 function pedirInforme(detalle) {
   const [a, m] = per.f.split('-').map(Number), d = per.tipo === 'mes' ? [`${per.f}-01`, iso(new Date(a, m, 0))] : [`${a}-01-01`, `${a}-12-31`];
   return api('informe', { p_paciente: D.paciente_id, p_desde: d[0], p_hasta: d[1], p_ahora: `${hoy()}T${hhmm()}`, p_detalle: detalle });
@@ -224,8 +232,8 @@ function pintar() {
     ${vista === 'hoy' && h`<div class="dia"><button data-a="dia" data-n="-1" aria-label="Día anterior">‹</button><b>${fechaLarga(fecha)}</b><button data-a="dia" data-n="1" aria-label="Día siguiente" ${fecha >= hoy() ? new Html('disabled') : ''}>›</button></div>`}
   </div></header>
   <main>${sinSenal && h`<p class="pend">Sin conexión. Lo que se ve puede no estar al día: confirme antes de dar una dosis.</p>`}${avisosCola()}
-  ${!D.paciente_id && vista !== 'ajustes' ? vacio() : { hoy: verHoy, medicinas: verMedicinas, informes: verInformes, ajustes: verAjustes }[vista]()}</main>
-  <nav class="pie">${tab('hoy', 'Día')}${tab('medicinas', 'Medicinas')}${tab('informes', 'Informes')}${tab('ajustes', D.yo.es_admin ? 'Personas' : 'Mi cuenta')}</nav>`.s;
+  ${!D.paciente_id && vista !== 'ajustes' ? vacio() : { hoy: verHoy, medicinas: verMedicinas, turnos: verTurnos, informes: verInformes, ajustes: verAjustes }[vista]()}</main>
+  <nav class="pie">${tab('hoy', 'Día')}${tab('medicinas', 'Medicinas')}${tab('turnos', 'Turnos')}${tab('informes', 'Informes')}${tab('ajustes', D.yo.es_admin ? 'Personas' : 'Mi cuenta')}</nav>`.s;
 }
 const vacio = () => h`<h2>Falta agregar a la persona que recibe el cuidado</h2><p class="sub">${D.yo.es_admin ? 'Agréguela en Personas para empezar.' : 'El administrador debe agregarla.'}</p>${D.yo.es_admin && h`<p class="fila"><button class="si" data-a="ir" data-v="ajustes">Ir a Personas</button></p>`}`;
 function avisosCola() {
@@ -246,13 +254,32 @@ function verHoy() {
   const listas = tomas.filter(t => t.r || t.q).length, atr = tomas.filter(tarde).length;
   const franjas = [['Madrugada', '00:00', '05:00'], ['Mañana', '05:00', '12:00'], ['Tarde', '12:00', '18:00'], ['Noche', '18:00', '24:00']];
   const otros = D.registros.filter(r => r.anulado || !r.turno);
-  return h`${tomas.length ? h`<div class="avance"><b>${listas} de ${tomas.length}</b><p>dosis anotadas${atr > 0 && h`<br><strong class="rojo">${atr} ${atr > 1 ? 'atrasadas' : 'atrasada'}</strong>`}</p></div>` : h`<h2>No hay dosis programadas para este día</h2><p class="sub">Las medicinas y sus horas se agregan en Medicinas.</p>`}
+  return h`${deTurno()}${tomas.length ? h`<div class="avance"><b>${listas} de ${tomas.length}</b><p>dosis anotadas${atr > 0 && h`<br><strong class="rojo">${atr} ${atr > 1 ? 'atrasadas' : 'atrasada'}</strong>`}</p></div>` : h`<h2>No hay dosis programadas para este día</h2><p class="sub">Las medicinas y sus horas se agregan en Medicinas.</p>`}
   ${franjas.map(([n, a, b]) => { const l = tomas.filter(t => t.turno >= a && t.turno < b); return l.length > 0 && h`<section class="franja"><h2>${n}</h2>${l.map(t => {
     const i = `data-m="${esc(t.medicina_id)}" data-t="${esc(t.turno)}"`;
     if (t.r) return h`<button class="toma" data-a="detalle" data-id="${t.r.id}"><div class="izq"><time>${corta(t.turno)}</time>${foto(med(t.medicina_id))}</div><div><h3>${t.r.titulo}</h3><p>${t.r.dosis}</p><p class="${t.r.estado === 'dada' ? 'hecho' : 'rojo'}">${t.r.estado === 'dada' ? `Dada a las ${hora(t.r.hora)} por ${t.r.responsable}` : `No se dio: ${t.r.nota}`}</p></div><span aria-hidden="true">${t.r.estado === 'dada' ? '✓' : '✕'}</span></button>`;
     return h`<div class="toma ${tarde(t) ? 'tarde' : ''}"><div class="izq"><time>${corta(t.turno)}</time>${foto(t.m, true)}</div><div><h3>${t.m.nombre}</h3><p>${t.m.dosis}${t.m.indicaciones && h`<br>${t.m.indicaciones}`}</p>${tarde(t) && h`<p class="rojo"><b>Atrasada</b></p>`}</div>${t.q ? h`<span class="sub">Por enviar</span>` : h`<button class="si" data-a="dar" ${new Html(i)}>Anotar</button>`}</div>` })}</section>` })}
   <div class="fila"><button data-a="extra">Dosis fuera de horario</button><button data-a="actividad">Anotar actividad</button></div>
   ${otros.length > 0 && h`<section style="margin-top:28px"><h2>También se anotó</h2><ul class="lista">${otros.map(r => h`<li class="${r.anulado ? 'anulado off' : ''}"><div><h3>${hora(r.hora)} · ${r.titulo}</h3><p class="sub">${r.dosis && r.dosis + '. '}${r.estado === 'no_dada' && 'No se dio. '}${r.nota && r.nota + '. '}${r.responsable}${r.anulado && `. Anulado por ${r.anulado_por}`}</p></div>${!r.anulado && h`<button class="txt" data-a="detalle" data-id="${r.id}">Ver</button>`}</li>`)}</ul></section>`}`;
+}
+const finTurno = g => g.fin <= g.inicio ? `${mover(g.fecha, 1)}T${g.fin}` : `${g.fecha}T${g.fin}`;
+const horasTurno = g => { const m = t => t.slice(0, 2) * 60 + +t.slice(3), d = m(g.fin) - m(g.inicio); return (d <= 0 ? d + 1440 : d) / 60 };
+const numero = n => String(Math.round(n * 10) / 10).replace('.', ',');
+function deTurno() {
+  if (!D.guardias?.length) return '';
+  const a = `${hoy()}T${hhmm()}`, l = fecha === hoy() ? D.guardias.filter(g => `${g.fecha}T${g.inicio}` <= a && a < finTurno(g)) : D.guardias.filter(g => g.fecha === fecha);
+  return h`<p class="guardia"><b>${fecha === hoy() ? 'De turno ahora' : 'De turno ese día'}:</b> ${l.length ? l.map((g, i) => `${i ? ', ' : ''}${g.quien} (${fecha === hoy() ? 'hasta las ' + hora(g.fin) : hora(g.inicio) + ' a ' + hora(g.fin)})`) : 'nadie asignado'}</p>`;
+}
+function verTurnos() {
+  if (!D.guardias) return h`<h2>Turnos</h2><p>${D.yo.es_admin ? 'Para usar los turnos falta actualizar el código en Apps Script, con la parte “Si ya la había instalado” de la guía. Lo demás sigue funcionando igual.' : 'Los turnos todavía no están disponibles.'}</p>`;
+  const adm = D.yo.es_admin, fin = mover(semana, 6), dm = f => `${+f.slice(8)} de ${MESES[+f.slice(5, 7) - 1]}`, tot = {};
+  const l = (sem?.l || []).filter(g => g.fecha >= semana); l.forEach(g => tot[g.quien] = (tot[g.quien] || 0) + horasTurno(g));
+  return h`<h1 class="solo">Turnos para cuidar a ${paciente().nombre}</h1><h2 class="no">Turnos</h2>${adm && h`<p class="fila no"><button class="si" data-a="turno">Asignar turno</button></p>`}
+  <div class="per"><button class="no" data-a="semana" data-n="-7" aria-label="Semana anterior">‹</button><b>${dm(semana)} al ${dm(fin)}</b><button class="no" data-a="semana" data-n="7" aria-label="Semana siguiente">›</button></div>
+  ${semana !== lunes(hoy()) && h`<p class="no" style="text-align:center"><button class="txt" data-a="semana" data-n="0">Volver a esta semana</button></p>`}
+  ${!sem ? h`<p class="sub" style="margin-top:20px">Cargando los turnos…</p>` : sem.error ? h`<p class="error">${sem.error}</p><p class="fila"><button data-a="semana" data-n="x">Intentar de nuevo</button></p>` : h`
+  <div class="semana">${[0, 1, 2, 3, 4, 5, 6].map(i => { const f = mover(semana, i), t = l.filter(g => g.fecha === f); return h`<section class="${f === hoy() ? 'hoy' : ''}"><h3>${DIAS[(i + 1) % 7]} ${+f.slice(8)}${f === hoy() && h`<br><small>Hoy</small>`}</h3><div>${t.length ? t.map(g => { const c = h`<b>${g.quien}</b><span>${hora(g.inicio)} a ${hora(g.fin)}${g.fin <= g.inicio && ' del día siguiente'}</span>${g.nota && h`<span>${g.nota}</span>`}`, m = g.quien_id === D.yo.id ? 'mio' : ''; return adm ? h`<button class="turno ${m}" data-a="turno" data-id="${g.id}">${c}</button>` : h`<div class="turno ${m}">${c}</div>` }) : h`<p class="sub">Nadie asignado</p>`}</div></section>` })}</div>
+  ${l.length > 0 && h`<section style="margin-top:24px"><h2>Horas de esta semana</h2><table><tbody>${Object.entries(tot).sort((a, b) => b[1] - a[1]).map(([n, t]) => h`<tr><td>${n}</td><td>${numero(t)} horas</td></tr>`)}</tbody></table></section><div class="fila no"><button data-a="imprimir">Imprimir o guardar PDF</button></div>`}`}`;
 }
 const foto = (m, tocar) => mini(m) && (tocar ? h`<button class="mini" data-a="foto" data-id="${m.id}" aria-label="Ver foto de ${m.nombre}"><img src="${mini(m)}" alt=""></button>` : h`<img class="mini" src="${mini(m)}" alt="">`);
 const corta = t => { const [a, b] = t.split(':'); return h`${a % 12 || 12}:${b}<br><small class="sub">${a < 12 ? 'a. m.' : 'p. m.'}</small>` };
@@ -315,7 +342,8 @@ const campoNota = (t = 'Nota (opcional)', p = '') => h`<label>${t}<textarea id="
 const NO = h`<button class="mal" value="no">No se dio</button>`;
 const acciones = {
   recargar: cargar, cerrar: () => HOJA.close(),
-  ir(b) { vista = b.dataset.v; scrollTo(0, 0); if (vista === 'informes') cargarInforme(); else pintar() },
+  ir(b) { vista = b.dataset.v; scrollTo(0, 0); if (vista === 'informes') cargarInforme(); else if (vista === 'turnos') cargarTurnos(); else pintar() },
+  semana(b) { const n = b.dataset.n; if (n === '0') semana = lunes(hoy()); else if (n !== 'x') semana = mover(semana, +n); else sem = null; cargarTurnos() },
   dia(b) { fecha = mover(fecha, +b.dataset.n); cargar() },
   dar(b) {
     const m = D.medicinas.find(x => x.id === b.dataset.m), t = b.dataset.t; ctx = { m, t };
@@ -343,6 +371,18 @@ const acciones = {
     <label>Días</label><div class="chips">${[1, 2, 3, 4, 5, 6, 0].map(d => h`<label><input type="checkbox" name="dias" value="${d}" ${m.dias.includes(d) ? new Html('checked') : ''}><span>${DIAS[d]}</span></label>`)}</div>
     ${m.id && h`<label>Estado<select id="m-act" name="activo"><option value="si">En uso</option><option value="" ${m.activo ? '' : new Html('selected')}>Suspendida</option></select></label>`}`);
   },
+  turno(b) {
+    const g = (sem?.l || []).find(x => x.id === b.dataset.id), f0 = semana <= hoy() && hoy() <= mover(semana, 6) ? hoy() : semana; ctx = { g };
+    hoja('turno', g ? `Turno del ${fechaLarga(g.fecha)}` : 'Asignar turno', h`<label>Quién<select id="t-quien" name="quien_id" required><option value="">Elija…</option>${D.equipo.filter(u => u.activo || u.id === g?.quien_id).map(u => h`<option value="${u.id}" ${u.id === g?.quien_id ? new Html('selected') : ''}>${u.nombre}</option>`)}</select></label>
+    <label>Horas</label><div class="chips">${[['Día', '07:00', '19:00'], ['Noche', '19:00', '07:00'], ['24 horas', '07:00', '07:00']].map(([t, i, n]) => h`<button type="button" data-a="jornada" data-i="${i}" data-f="${n}">${t}</button>`)}</div>
+    <div class="dos"><label>Empieza<input type="time" id="t-ini" name="inicio" required value="${g?.inicio || '07:00'}"></label><label>Termina<input type="time" id="t-fin" name="fin" required value="${g?.fin || '19:00'}"></label></div><p class="sub">Si termina a la misma hora o antes de la que empieza, se cuenta hasta el día siguiente.</p>
+    ${!g && h`<label>Primer día<input type="date" id="t-desde" name="desde" required value="${f0}"></label><label>Repetir<select id="t-rep" name="repetir"><option value="">No repetir</option><option value="semana">Cada semana, los días que elija</option><option value="2">Un día sí y un día no</option><option value="3">Un día sí y dos días no</option></select></label>
+    <div id="t-dias" hidden><label>Días</label><div class="chips">${[1, 2, 3, 4, 5, 6, 0].map(d => h`<label><input type="checkbox" name="dias" value="${d}" ${d === new Date(f0 + 'T12:00').getDay() ? new Html('checked') : ''}><span>${DIAS[d]}</span></label>`)}</div></div>
+    <div id="t-has" hidden><label>Hasta<input type="date" id="t-hasta" name="hasta" value="${mover(f0, 27)}"></label></div>`}
+    <label>Nota <small>(opcional)</small><input id="t-nota" name="nota" maxlength="200" value="${g?.nota || ''}"></label>`, 'Guardar', g && h`<button type="button" class="mal" data-a="quitarTurno">Quitar este turno</button>${g.serie && h`<button type="button" class="mal" data-a="quitarTurno" data-todos="1">Quitar este y los siguientes</button>`}`);
+  },
+  jornada(b) { document.getElementById('t-ini').value = b.dataset.i; document.getElementById('t-fin').value = b.dataset.f },
+  async quitarTurno(b) { if (!b.dataset.seguro) { b.dataset.seguro = 1; b.textContent = 'Toque otra vez para quitar'; return } b.disabled = true; await api('quitar_turno', { p_id: ctx.g.id, p_siguientes: !!b.dataset.todos }); HOJA.close(); await cargar(); await cargarTurnos(); avisar('Quitado') },
   masHora() { document.getElementById('horas').insertAdjacentHTML('beforeend', cajaHora('').s) },
   cada(b) { const c = document.getElementById('horas'), p = c.querySelector('input')?.value || '08:00', [x, y] = p.split(':'), n = +b.dataset.n; c.innerHTML = Array.from({ length: 24 / n }, (_, i) => cajaHora(`${p2((+x + i * n) % 24)}:${y}`).s).join('') },
   paciente(b) {
@@ -375,6 +415,18 @@ const verPrevia = s => { const i = document.getElementById('previa'); i.hidden =
 const cajaHora = v => h`<input type="time" name="horas" aria-label="Hora" value="${v}">`;
 const activo = x => h`<label>Estado<select id="x-act" name="activo"><option value="si">Activa</option><option value="" ${x.activo ? '' : new Html('selected')}>Desactivada</option></select></label>`;
 const formularios = {
+  async turno(f) {
+    const p = { quien_id: f.get('quien_id'), inicio: f.get('inicio'), fin: f.get('fin'), nota: f.get('nota') };
+    if (ctx.g) p.id = ctx.g.id;
+    else {
+      const d = f.get('desde'), r = f.get('repetir'), hasta = r ? f.get('hasta') : d, dias = f.getAll('dias').map(Number); p.paciente_id = D.paciente_id; p.fechas = [];
+      if (r && (!hasta || hasta < d)) throw new Error('Revise hasta qué día se repite.');
+      if (r === 'semana' && !dias.length) throw new Error('Elija al menos un día.');
+      for (let x = d, i = 0; x <= hasta && i < 400; x = mover(x, 1), i++) if (!r || (r === 'semana' ? dias.includes(new Date(x + 'T12:00').getDay()) : i % +r === 0)) p.fechas.push(x);
+      if (p.fechas.length > 130) throw new Error('Son demasiados turnos de una vez. Elija una fecha final más cercana.');
+    }
+    await api('guardar_turno', { p }); if (!ctx.g) semana = lunes(p.fechas[0] || semana); avisar(p.fechas?.length > 1 ? `Se asignaron ${p.fechas.length} turnos` : 'Guardado');
+  },
   async salir() { await api('salir').catch(() => { }); cerrar() },
   async conectar(f) { const n = idServidor(f.get('dir').trim()); if (!n) throw new Error('Esa dirección no es válida. Debe terminar en /exec o ser el enlace que le enviaron.'); servidor = n; if (IPHONE) history.replaceState(null, '', '#s=' + n); try { window.MED.inicio = await api('inicio', {}, false) } catch (e) { servidor = null; throw e } guardado.poner('servidor', n); pintarEntrada() },
   async entrar(f) { const r = await api('entrar', { p_cedula: f.get('cedula'), p_pin: f.get('pin') }, false); if (r.error) throw new Error(r.error); await iniciar(r.token) },
@@ -413,15 +465,16 @@ document.addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target, k = f.dataset.f; if (!k) return HOJA.close();
   const er = f.querySelector('.error'), bs = f.querySelectorAll('button'), datos = new FormData(f); er.textContent = '';
   bs.forEach(b => b.disabled = true);
-  try { const queda = await formularios[k](datos, e.submitter?.value); if (!/^(entrar|crear|conectar|salir)$/.test(k)) { if (!queda) HOJA.close(); await cargar() } }
+  try { const queda = await formularios[k](datos, e.submitter?.value); if (!/^(entrar|crear|conectar|salir)$/.test(k)) { if (!queda) HOJA.close(); await cargar(); if (k === 'turno') await cargarTurnos() } }
   catch (x) { er.textContent = x.message; bs.forEach(b => b.disabled = false) }
 });
 document.addEventListener('change', async e => {
+  if (e.target.id === 't-rep') { document.getElementById('t-dias').hidden = e.target.value !== 'semana'; document.getElementById('t-has').hidden = !e.target.value; return }
   if (e.target.id === 'c-med') return ponerFoto(D.medicinas.find(m => m.id === e.target.value));
   if (e.target.type === 'file' && e.target.files[0]) {
     const f = e.target.form, er = f.querySelector('.error'), b = f.querySelector('button.si[value]'), c = ctx; b.disabled = true; er.textContent = '';
     try { c.foto = await reducir(e.target.files[0]); if (ctx === c) verPrevia(JPG + c.foto.foto) } catch (x) { er.textContent = x.message } b.disabled = false; e.target.value = ''; return;
-  } if (e.target.id === 'paciente') { D = { ...D, paciente_id: e.target.value }; cargar().then(() => vista === 'informes' && cargarInforme()) } });
+  } if (e.target.id === 'paciente') { D = { ...D, paciente_id: e.target.value }; cargar().then(() => vista === 'informes' ? cargarInforme() : vista === 'turnos' && cargarTurnos()) } });
 const refrescar = () => {
   if (!token || !D || document.hidden) return;
   if (hoy() !== ultimoHoy) { if (fecha === ultimoHoy) fecha = hoy(); ultimoHoy = hoy() }
