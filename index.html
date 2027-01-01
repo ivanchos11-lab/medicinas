@@ -43,7 +43,7 @@ main{max-width:680px;margin:auto;padding:18px 16px calc(100px + env(safe-area-in
 figure{margin:12px 0}figure img,#previa{display:block;width:100%;max-height:38dvh;object-fit:contain;background:var(--cielo);border-radius:14px}figure img{min-height:180px}figcaption{font-size:15px;color:var(--sub);margin-top:6px}[hidden]{display:none!important}.anulado h3{text-decoration:line-through}
 .fila{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}.fila>button{flex:1 1 140px}
 .lista{list-style:none;margin:12px 0 0;padding:0}.lista li{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:14px 0;border-bottom:1px solid var(--linea)}
-.lista li>div{overflow-wrap:anywhere}.off{opacity:.65}
+.lista li>div{overflow-wrap:anywhere}.lista li>button{flex:none}.off{opacity:.65}
 section+section{margin-top:32px}
 nav.pie{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--linea);display:flex;justify-content:center;padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
 nav.pie button{flex:1 1 auto;max-width:170px;background:none;color:var(--sub);padding:6px 3px;font-size:clamp(13px,3.7vw,15px)}nav.pie button[aria-current]{background:var(--cielo);color:var(--ink)}
@@ -171,6 +171,44 @@ async function reducir(archivo) {
   return { foto, mini: a(180, .7) };
 }
 
+/* ---------- avisos en el celular ----------
+   El celular guarda una clave propia en la caché "avisos", que es lo único que puede leer el proceso que despierta con cada aviso. */
+const avisosPosibles = () => PWA && !!D?.avisos && 'PushManager' in window && 'Notification' in window && 'serviceWorker' in navigator;
+const avisosActivos = () => avisosPosibles() && Notification.permission === 'granted' && guardado.leer('avisos') === D.yo.id;
+const conLimite = (p, ms, m) => Promise.race([p, new Promise((_, mal) => setTimeout(() => mal(new Error(m)), ms))]);
+async function activarAvisos() {
+  if (await Notification.requestPermission() !== 'granted') throw new Error('El celular no dio permiso. Actívelo en los ajustes del celular: Notificaciones, Medicinas.');
+  const reg = await conLimite(navigator.serviceWorker.ready, 15000, 'La aplicación todavía se está preparando. Ciérrela, ábrala e intente de nuevo.');
+  const llave = Uint8Array.from(atob(D.avisos.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+  let s = await reg.pushManager.getSubscription();
+  if (s && s.options?.applicationServerKey && String(new Uint8Array(s.options.applicationServerKey)) !== String(llave)) { await s.unsubscribe(); s = null }
+  try { s ||= await conLimite(reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: llave }), 30000, 'tiempo') } catch { throw new Error('El celular no pudo activar los avisos. Revise la conexión e intente de nuevo.') }
+  const clave = guardado.leer('claveAvisos') || Array.from(crypto.getRandomValues(new Uint8Array(32)), b => p2(b.toString(16))).join('');
+  await (await caches.open('avisos')).put('datos', new Response(JSON.stringify({ clave, servidor })));
+  await api('activar_avisos', { p_direccion: s.endpoint, p_clave: clave, p_zona: Intl.DateTimeFormat().resolvedOptions().timeZone });
+  guardado.poner('claveAvisos', clave); guardado.poner('avisos', D.yo.id);
+}
+async function apagarAvisos() {
+  const clave = guardado.leer('claveAvisos'); if (clave) await api('quitar_avisos', { p_clave: clave });
+  guardado.poner('avisos', null); guardado.poner('claveAvisos', null);
+  await caches.delete('avisos'); await (await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription())?.unsubscribe();
+}
+/* Una vez por apertura confirma la inscripción: los servicios de avisos pueden cambiar la dirección del celular. */
+let avisosRevisados = false;
+function revisarAvisos() { if (!avisosRevisados && avisosActivos()) { avisosRevisados = true; activarAvisos().catch(() => { }) } }
+const pausados = () => guardado.leer('avisosLuego') === D.yo.id;
+const invitarAvisos = () => avisosPosibles() && !avisosActivos() && !pausados() && Notification.permission !== 'denied' && h`<div class="instalar"><p><b>Reciba avisos en este celular</b> cuando esté de turno y toque una medicina o una toma de presión.</p><div class="fila"><button class="si" data-a="avisosSi">Activar avisos</button><button style="background:var(--bg)" data-a="avisosLuego">Ahora no</button></div></div>`;
+function verAvisos() {
+  if (!PWA) return '';
+  let c;
+  if (D.avisos === undefined || D.avisos === '') { if (!D.yo.es_admin) return ''; c = h`<p>Para usar los avisos falta un paso en Apps Script. Está en la parte “Avisos automáticos” de la guía.</p>` }
+  else if (!avisosPosibles()) c = h`<p>${IPHONE ? 'En iPhone, los avisos funcionan solo con la aplicación agregada a inicio y abierta desde su icono. Necesita iOS 16.4 o más nuevo.' : 'Este navegador no permite avisos. Use Chrome.'}</p>`;
+  else if (avisosActivos()) c = h`<p>Activados en este celular. Le llegarán cuando esté de turno.</p><p class="fila"><button class="si" data-a="avisosProbar">Enviar aviso de prueba</button><button data-a="avisosNo">Desactivar</button></p>`;
+  else if (Notification.permission === 'denied') c = h`<p>El celular tiene bloqueados los avisos de esta aplicación. Permítalos en los ajustes del celular, en Notificaciones, y vuelva a abrirla.</p>`;
+  else c = h`<p>Están desactivados en este celular.</p><p class="fila"><button class="si" data-a="avisosSi">Activar avisos</button></p>`;
+  return h`<section><h2>Avisos</h2>${c}</section>`;
+}
+
 /* ---------- registros hechos sin señal ---------- */
 const cola = () => guardado.leer('cola') || [];
 let enviando = false;
@@ -213,7 +251,7 @@ async function cargar() {
     if (D?.fecha !== fecha) { if (g?.fecha === fecha) D = g; else if (D) { fecha = D.fecha; avisar('Sin señal: no se puede ver ese día') } }
   }
   if (!D) { APP.innerHTML = h`<div class="cargando"><p>No hay conexión.</p><p class="fila"><button class="si" data-a="recargar">Intentar de nuevo</button></p></div>`.s; return }
-  pintar(); traerMinis();
+  pintar(); traerMinis(); revisarAvisos();
 }
 async function cargarInforme() {
   const q = per; inf = null; pintar(); if (!D.paciente_id) return;
@@ -271,7 +309,7 @@ function verHoy() {
   const listas = tomas.filter(t => t.r || t.q).length, atr = tomas.filter(tarde).length;
   const franjas = [['Madrugada', '00:00', '05:00'], ['Mañana', '05:00', '12:00'], ['Tarde', '12:00', '18:00'], ['Noche', '18:00', '24:00']];
   const otros = D.registros.filter(r => (r.anulado || !r.turno) && !leerPresion(r));
-  return h`${deTurno()}${tomas.length ? h`<div class="avance"><b>${listas} de ${tomas.length}</b><p>dosis anotadas${atr > 0 && h`<br><strong class="rojo">${atr} ${atr > 1 ? 'atrasadas' : 'atrasada'}</strong>`}<br>Presión: ${tomasDe([...D.registros, ...enCola]).length} de ${MIN_TOMAS} tomas</p></div>` : h`<h2>No hay dosis programadas para este día</h2><p class="sub">Las medicinas y sus horas se agregan en Medicinas.</p>`}
+  return h`${invitarAvisos()}${deTurno()}${tomas.length ? h`<div class="avance"><b>${listas} de ${tomas.length}</b><p>dosis anotadas${atr > 0 && h`<br><strong class="rojo">${atr} ${atr > 1 ? 'atrasadas' : 'atrasada'}</strong>`}<br>Presión: ${tomasDe([...D.registros, ...enCola]).length} de ${MIN_TOMAS} tomas</p></div>` : h`<h2>No hay dosis programadas para este día</h2><p class="sub">Las medicinas y sus horas se agregan en Medicinas.</p>`}
   ${franjas.map(([n, a, b]) => { const l = tomas.filter(t => t.turno >= a && t.turno < b); return l.length > 0 && h`<section class="franja"><h2>${n}</h2>${l.map(t => {
     const i = `data-m="${esc(t.medicina_id)}" data-t="${esc(t.turno)}"`;
     if (t.r) return h`<button class="toma" data-a="detalle" data-id="${t.r.id}"><div class="izq"><time>${corta(t.turno)}</time>${foto(med(t.medicina_id))}</div><div><h3>${t.r.titulo}</h3><p>${t.r.dosis}</p><p class="${t.r.estado === 'dada' ? 'hecho' : 'rojo'}">${t.r.estado === 'dada' ? `Dada a las ${hora(t.r.hora)} por ${t.r.responsable}` : `No se dio: ${t.r.nota}`}</p></div><span aria-hidden="true">${t.r.estado === 'dada' ? '✓' : '✕'}</span></button>`;
@@ -337,10 +375,10 @@ const verMedicinas = () => h`<h2>Medicinas</h2><p class="fila"><button class="si
   <ul class="lista">${[...D.medicinas].sort((a, b) => b.activo - a.activo).map(m => h`<li class="${m.activo ? '' : 'off'}">${foto(m, true)}<div style="flex:1"><h3>${m.nombre}</h3><p>${m.dosis}</p><p class="sub">${horario(m)}${m.indicaciones && h`<br>${m.indicaciones}`}${m.activo && !m.foto_v && h`<br>Sin foto`}</p></div><button data-a="medicina" data-id="${m.id}">Cambiar</button></li>`)}</ul>${!D.medicinas.length && h`<p class="sub">Todavía no hay medicinas.</p>`}`;
 function verAjustes() {
   const yo = h`<section><h2>Mi cuenta</h2><p>${D.yo.nombre}</p><p class="fila"><button data-a="salir">Cerrar sesión</button></p></section>`;
-  if (!D.yo.es_admin) return h`${comoInstalar()}${yo}`;
+  if (!D.yo.es_admin) return h`${comoInstalar()}${verAvisos()}${yo}`;
   const fila = (x, a, s) => h`<li class="${x.activo ? '' : 'off'}"><div><h3>${x.nombre}</h3><p class="sub">${s}${!x.activo && ' Desactivada'}</p></div><button data-a="${a}" data-id="${x.id}">Cambiar</button></li>`;
   return h`${comoInstalar()}<section><h2>Personas a cuidar</h2><ul class="lista">${D.pacientes.map(p => fila(p, 'paciente', p.nota))}</ul><p class="fila"><button data-a="paciente">Agregar persona a cuidar</button></p></section>
-  <section><h2>Enfermeras y familiares que anotan</h2><ul class="lista">${D.equipo.map(u => fila(u, 'usuario', `Cédula ${u.cedula}.${u.es_admin ? ' Administrador' : ''}`))}</ul><p class="fila"><button class="si" data-a="usuario">Registrar enfermera o familiar</button>${PWA && h`<button data-a="compartir">Enviar la aplicación</button>`}</p></section>${yo}`;
+  <section><h2>Enfermeras y familiares que anotan</h2><ul class="lista">${D.equipo.map(u => fila(u, 'usuario', `Cédula ${u.cedula}.${u.es_admin ? ' Administrador.' : ''}${D.avisos ? (u.avisos ? ' Avisos activados.' : ' Sin avisos.') : ''}`))}</ul><p class="fila"><button class="si" data-a="usuario">Registrar enfermera o familiar</button>${PWA && h`<button data-a="compartir">Enviar la aplicación</button>`}</p></section>${verAvisos()}${yo}`;
 }
 const NOM = { dada: 'Dada', no_dada: 'No se dio', falta: 'Sin anotar', hecha: 'Hecha' };
 function verInformes() {
@@ -467,6 +505,10 @@ const acciones = {
   },
   async instalar() { const i = instalador; if (!i) return; i.prompt(); if ((await i.userChoice).outcome === 'accepted') { instalador = null; avisar('Listo. Ábrala desde el icono Medicinas') } },
   async compartir() { const t = 'Control de medicinas. Abra este enlace e instale la aplicación: ' + enlace(); try { if (navigator.share) return await navigator.share({ text: t }); await navigator.clipboard.writeText(t); avisar('Enlace copiado') } catch (e) { if (e.name !== 'AbortError') hoja('', 'Enlace de la aplicación', h`<p style="overflow-wrap:anywhere">${enlace()}</p>`, '') } },
+  async avisosSi(b) { b.disabled = true; b.textContent = 'Activando…'; try { await activarAvisos(); avisosRevisados = true; avisar('Avisos activados'); await cargar() } catch (e) { pintar(); throw e } },
+  avisosLuego() { guardado.poner('avisosLuego', D.yo.id); pintar(); avisar(D.yo.es_admin ? 'Puede activarlos después en Personas' : 'Puede activarlos después en Mi cuenta') },
+  async avisosNo(b) { b.disabled = true; guardado.poner('avisosLuego', D.yo.id); await apagarAvisos(); await cargar(); avisar('Avisos desactivados') },
+  async avisosProbar(b) { b.disabled = true; await api('probar_aviso', { p_clave: guardado.leer('claveAvisos') }); b.disabled = false; avisar('Enviado. Debe llegar en unos segundos') },
   quitarCola(b) { guardado.poner('cola', cola().filter(x => x.id !== b.dataset.id)); pintar() },
   salir() {
     if (MUESTRA) return avisar('En la muestra no hay sesión que cerrar');
@@ -496,7 +538,7 @@ const formularios = {
     }
     await api('guardar_turno', { p }); if (!ctx.g) semana = lunes(p.fechas[0] || semana); avisar(p.fechas?.length > 1 ? `Se asignaron ${p.fechas.length} turnos` : 'Guardado');
   },
-  async salir() { await api('salir').catch(() => { }); cerrar() },
+  async salir() { if (PWA && guardado.leer('avisos')) await apagarAvisos().catch(() => { }); avisosRevisados = false; await api('salir').catch(() => { }); cerrar() },
   async conectar(f) { const n = idServidor(f.get('dir').trim()); if (!n) throw new Error('Esa dirección no es válida. Debe terminar en /exec o ser el enlace que le enviaron.'); servidor = n; if (IPHONE) history.replaceState(null, '', '#s=' + n); try { window.MED.inicio = await api('inicio', {}, false) } catch (e) { servidor = null; throw e } guardado.poner('servidor', n); pintarEntrada() },
   async entrar(f) { const r = await api('entrar', { p_cedula: f.get('cedula'), p_pin: f.get('pin') }, false); if (r.error) throw new Error(r.error); await iniciar(r.token) },
   async crear(f) { const r = await api('crear_admin', { p_codigo: f.get('codigo'), p_nombre: f.get('nombre'), p_cedula: f.get('cedula'), p_pin: f.get('pin') }, false); window.MED.inicio = false; await iniciar(r.token) },
