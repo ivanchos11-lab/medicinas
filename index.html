@@ -61,11 +61,11 @@ dialog::backdrop{background:#0a1230a6}dialog form{padding:22px 18px calc(18px + 
 .entrada img{width:84px;height:84px;margin-bottom:18px;display:block}.entrada h1{font-size:40px}.entrada .caja{background:var(--bg);border-radius:24px 24px 0 0}.entrada form{max-width:480px;margin:auto;padding:24px}.entrada form>button{width:100%;margin-top:20px}
 .instalar{background:var(--cielo);border-radius:14px;padding:14px;margin:18px 0}.instalar button{width:100%}.guardia{background:var(--cielo);border-radius:12px;padding:10px 14px;margin-bottom:16px}.dos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .semana{margin-top:12px}.semana section{display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;padding:12px;margin:0;border-bottom:1px solid var(--linea)}.semana .hoy{background:var(--cielo);border-radius:14px;border-bottom:0}.semana p{padding:4px 0}
-.turno{display:block;width:100%;text-align:start;background:var(--cielo);border-radius:10px;padding:10px 12px;font-weight:400}.hoy .turno{background:var(--bg)}.turno+.turno{margin-top:6px}.turno span{display:block;font-size:15px;color:var(--sub)}.turno.mio{outline:2px solid var(--accion)}.clave{font-size:44px;font-weight:700;letter-spacing:.08em;text-align:center;background:var(--cielo);border-radius:14px;padding:14px;margin:14px 0}
+.turno{display:block;width:100%;text-align:start;background:var(--cielo);border-radius:10px;padding:10px 12px;font-weight:400}.hoy .turno{background:var(--bg)}.turno+.turno{margin-top:6px}.turno span{display:block;font-size:15px;color:var(--sub)}.turno.mio{outline:2px solid var(--accion)}.lectura{font-size:24px}section>h2+p+p{margin-top:4px}.clave{font-size:44px;font-weight:700;letter-spacing:.08em;text-align:center;background:var(--cielo);border-radius:14px;padding:14px;margin:14px 0}
 .cifras{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--cielo);border-radius:18px;margin-top:14px}.cifras div{padding:14px 10px;text-align:center}.cifras b{display:block;font-size:34px;line-height:1.1}
 .barras{margin-top:12px}.barras div{display:grid;grid-template-columns:44px minmax(0,1fr) 84px;gap:8px;align-items:center;min-height:30px;font-size:15px}.barras i{display:flex;height:18px;background:var(--cielo);border-radius:4px;overflow:hidden}.barras u{background:var(--accion)}.barras s{background:var(--alerta)}.barras em{font-style:normal;text-align:end}
 table{width:100%;border-collapse:collapse;margin-top:10px;font-size:15px}th,td{padding:9px 4px;border-bottom:1px solid var(--linea);text-align:end;vertical-align:top}th:first-child,td:first-child{text-align:start;overflow-wrap:anywhere}
-.reg td{text-align:start}.reg tr>*:first-child{white-space:nowrap}
+.reg td,.reg th{text-align:start}.reg tr>*:first-child{white-space:nowrap}
 .per{display:flex;gap:8px;align-items:center;margin-top:12px}.per b{flex:1;text-align:center;font-size:20px}
 .solo{display:none}
 @media print{:root{color-scheme:light}nav.pie,.cab,.no,.muestra,#aviso{display:none!important}.solo{display:block}main{padding:0;max-width:none}body{font-size:12px}table{font-size:11px}th,td{padding:4px}tr{break-inside:avoid}.barras u,.barras s,.cifras{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
@@ -83,7 +83,7 @@ table{width:100%;border-collapse:collapse;margin-top:10px;font-size:15px}th,td{p
 const PWA = !!window.MED?.instalable, MUESTRA = !PWA && !window.google?.script?.run, APP = document.getElementById('app'), HOJA = document.getElementById('hoja');
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
-const ACTIVIDADES = ['Comida', 'Baño', 'Signos vitales', 'Cambio de posición', 'Ejercicio o paseo', 'Descanso', 'Visita médica', 'Novedad', 'Otra'];
+const ACTIVIDADES = ['Comida', 'Baño', 'Otros signos vitales', 'Cambio de posición', 'Ejercicio o paseo', 'Descanso', 'Visita médica', 'Novedad', 'Otra'];
 
 /* ---------- utilidades ---------- */
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -103,6 +103,15 @@ const fechaLarga = f => { const d = new Date(f + 'T12:00'), t = f === hoy() ? 'H
 const lunes = f => mover(f, -((new Date(f + 'T12:00').getDay() + 6) % 7));
 const uuid = () => crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
 let tAviso; const avisar = t => { const a = document.getElementById('aviso'); a.textContent = t; a.className = 'ver'; clearTimeout(tAviso); tAviso = setTimeout(() => a.className = '', 4500) };
+
+/* ---------- presión arterial ----------
+   Se guarda como una actividad con la nota "120/80 mmHg, pulso 72. Comentario": así se lee directamente en la hoja. */
+const PRESION = 'Presión arterial', MIN_TOMAS = 2;
+function leerPresion(r) {
+  const m = r.titulo === PRESION && !r.anulado && String(r.nota).match(/^(\d{2,3})\/(\d{2,3}) mmHg(?:, pulso (\d{2,3}))?(?:\. ([\s\S]*))?$/);
+  return m ? { id: r.id, fecha: r.fecha, hora: r.hora, alta: +m[1], baja: +m[2], pulso: m[3] ? +m[3] : null, nota: m[4] || '', quien: r.responsable } : null;
+}
+const tomasDe = l => l.map(leerPresion).filter(Boolean).sort((a, b) => a.fecha + a.hora < b.fecha + b.hora ? -1 : 1);
 
 /* ---------- servidor ---------- */
 const muestra = MUESTRA && window.crearMuestra();
@@ -208,7 +217,7 @@ async function cargar() {
 }
 async function cargarInforme() {
   const q = per; inf = null; pintar(); if (!D.paciente_id) return;
-  try { const r = await pedirInforme(per.tipo === 'mes'); if (q === per) { inf = r; pintar() } } catch (e) { if (q === per) { inf = { error: e.message }; pintar() } }
+  try { const r = await pedirInforme(true); if (q === per) { inf = r; pintar() } } catch (e) { if (q === per) { inf = { error: e.message }; pintar() } }
 }
 async function cargarTurnos() {
   const k = D.paciente_id + semana; if (sem?.k !== k) sem = null; pintar(); if (!D.paciente_id || !D.guardias) return;
@@ -253,14 +262,32 @@ function verHoy() {
   const limite = new Date(Date.now() - 18e5), tarde = t => !t.r && !t.q && `${fecha}T${t.turno}` < `${iso(limite)}T${hhmm(limite)}`;
   const listas = tomas.filter(t => t.r || t.q).length, atr = tomas.filter(tarde).length;
   const franjas = [['Madrugada', '00:00', '05:00'], ['Mañana', '05:00', '12:00'], ['Tarde', '12:00', '18:00'], ['Noche', '18:00', '24:00']];
-  const otros = D.registros.filter(r => r.anulado || !r.turno);
-  return h`${deTurno()}${tomas.length ? h`<div class="avance"><b>${listas} de ${tomas.length}</b><p>dosis anotadas${atr > 0 && h`<br><strong class="rojo">${atr} ${atr > 1 ? 'atrasadas' : 'atrasada'}</strong>`}</p></div>` : h`<h2>No hay dosis programadas para este día</h2><p class="sub">Las medicinas y sus horas se agregan en Medicinas.</p>`}
+  const otros = D.registros.filter(r => (r.anulado || !r.turno) && !leerPresion(r));
+  return h`${deTurno()}${tomas.length ? h`<div class="avance"><b>${listas} de ${tomas.length}</b><p>dosis anotadas${atr > 0 && h`<br><strong class="rojo">${atr} ${atr > 1 ? 'atrasadas' : 'atrasada'}</strong>`}<br>Presión: ${tomasDe([...D.registros, ...enCola]).length} de ${MIN_TOMAS} tomas</p></div>` : h`<h2>No hay dosis programadas para este día</h2><p class="sub">Las medicinas y sus horas se agregan en Medicinas.</p>`}
   ${franjas.map(([n, a, b]) => { const l = tomas.filter(t => t.turno >= a && t.turno < b); return l.length > 0 && h`<section class="franja"><h2>${n}</h2>${l.map(t => {
     const i = `data-m="${esc(t.medicina_id)}" data-t="${esc(t.turno)}"`;
     if (t.r) return h`<button class="toma" data-a="detalle" data-id="${t.r.id}"><div class="izq"><time>${corta(t.turno)}</time>${foto(med(t.medicina_id))}</div><div><h3>${t.r.titulo}</h3><p>${t.r.dosis}</p><p class="${t.r.estado === 'dada' ? 'hecho' : 'rojo'}">${t.r.estado === 'dada' ? `Dada a las ${hora(t.r.hora)} por ${t.r.responsable}` : `No se dio: ${t.r.nota}`}</p></div><span aria-hidden="true">${t.r.estado === 'dada' ? '✓' : '✕'}</span></button>`;
     return h`<div class="toma ${tarde(t) ? 'tarde' : ''}"><div class="izq"><time>${corta(t.turno)}</time>${foto(t.m, true)}</div><div><h3>${t.m.nombre}</h3><p>${t.m.dosis}${t.m.indicaciones && h`<br>${t.m.indicaciones}`}</p>${tarde(t) && h`<p class="rojo"><b>Atrasada</b></p>`}</div>${t.q ? h`<span class="sub">Por enviar</span>` : h`<button class="si" data-a="dar" ${new Html(i)}>Anotar</button>`}</div>` })}</section>` })}
+  ${verPresion(enCola)}
   <div class="fila"><button data-a="extra">Dosis fuera de horario</button><button data-a="actividad">Anotar actividad</button></div>
   ${otros.length > 0 && h`<section style="margin-top:28px"><h2>También se anotó</h2><ul class="lista">${otros.map(r => h`<li class="${r.anulado ? 'anulado off' : ''}"><div><h3>${hora(r.hora)} · ${r.titulo}</h3><p class="sub">${r.dosis && r.dosis + '. '}${r.estado === 'no_dada' && 'No se dio. '}${r.nota && r.nota + '. '}${r.responsable}${r.anulado && `. Anulado por ${r.anulado_por}`}</p></div>${!r.anulado && h`<button class="txt" data-a="detalle" data-id="${r.id}">Ver</button>`}</li>`)}</ul></section>`}`;
+}
+function verPresion(enCola) {
+  const t = tomasDe([...D.registros, ...enCola.map(x => ({ ...x, enviar: true }))]), faltan = MIN_TOMAS - t.length, ids = new Set(enCola.map(x => x.id)), urge = fecha < hoy() || hhmm() >= '18:00';
+  return h`<section class="franja"><h2>Presión arterial</h2>
+  ${t.map(p => { const c = h`<div class="izq"><time>${corta(p.hora)}</time></div><div><h3 class="lectura">${p.alta}/${p.baja}</h3><p>${p.pulso && `Pulso ${p.pulso}. `}${p.nota}</p>${p.quien && h`<p>Tomada por ${p.quien}</p>`}</div>`; return ids.has(p.id) ? h`<div class="toma">${c}<span class="sub">Por enviar</span></div>` : h`<button class="toma" data-a="detalle" data-id="${p.id}">${c}<span aria-hidden="true">✓</span></button>` })}
+  <p class="${faltan > 0 && urge ? 'rojo' : ''}" style="padding:10px 4px 0">${faltan > 0 ? h`<b>${faltan > 1 ? `Faltan ${faltan} tomas` : 'Falta 1 toma'}</b> de las ${MIN_TOMAS} del día` : h`${t.length} tomas anotadas. Se cumplió el mínimo de ${MIN_TOMAS}.`}</p>
+  <div class="fila"><button class="si" data-a="presion">Anotar presión</button></div></section>`;
+}
+function informePresion(mes, a) {
+  const t = tomasDe(inf.detalle || []); if (!t.length) return h`<section><h2>Presión arterial</h2><p class="sub">No hay tomas anotadas en este periodo.</p></section>`;
+  const prom = (l, k) => Math.round(l.reduce((x, y) => x + y[k], 0) / l.length), par = l => `${prom(l, 'alta')}/${prom(l, 'baja')}`, grupos = (l, k) => l.reduce((o, x) => ((o[k(x)] ||= []).push(x), o), {});
+  const dias = grupos(t, x => x.fecha), cumplidos = l => Object.values(grupos(l, x => x.fecha)).filter(x => x.length >= MIN_TOMAS).length, r = k => `${Math.min(...t.map(x => x[k]))} a ${Math.max(...t.map(x => x[k]))}`;
+  const [am, mm] = per.f.split('-').map(Number), finP = mes ? iso(new Date(am, mm, 0)) : `${a}-12-31`, hasta = finP < hoy() ? finP : hoy(), total = Math.round((new Date(hasta + 'T12:00') - new Date(t[0].fecha + 'T12:00')) / 864e5) + 1;
+  return h`<section><h2>Presión arterial</h2><p>Promedio <b>${par(t)}</b> en ${t.length} ${t.length > 1 ? 'tomas' : 'toma'}. Alta: de ${r('alta')}. Baja: de ${r('baja')}.</p>
+  <p>Mínimo de ${MIN_TOMAS} tomas cumplido en <b>${cumplidos(t)} de ${total}</b> ${total > 1 ? 'días' : 'día'}, desde la primera toma de este periodo.</p>
+  ${mes ? h`<table class="reg"><thead><tr><th>Día</th><th>Tomas</th></tr></thead><tbody>${Object.entries(dias).map(([f, l]) => h`<tr><td>${+f.slice(8)} ${MESES[+f.slice(5, 7) - 1].slice(0, 3)}</td><td>${l.map(p => h`<div><b>${p.alta}/${p.baja}</b>, ${hora(p.hora)}${p.pulso && `, pulso ${p.pulso}`}</div>`)}${l.length < MIN_TOMAS && h`<div class="rojo">Solo ${l.length} ${l.length > 1 ? 'tomas' : 'toma'}</div>`}</td></tr>`)}</tbody></table>`
+    : h`<table><thead><tr><th>Mes</th><th>Promedio</th><th>Tomas</th><th>Días con ${MIN_TOMAS} o más</th></tr></thead><tbody>${Object.entries(grupos(t, x => x.fecha.slice(0, 7))).map(([m, l]) => h`<tr><td>${MESES[+m.slice(5) - 1]}</td><td>${par(l)}</td><td>${l.length}</td><td>${cumplidos(l)}</td></tr>`)}</tbody></table>`}</section>`;
 }
 const finTurno = g => g.fin <= g.inicio ? `${mover(g.fecha, 1)}T${g.fin}` : `${g.fecha}T${g.fin}`;
 const horasTurno = g => { const m = t => t.slice(0, 2) * 60 + +t.slice(3), d = m(g.fin) - m(g.inicio); return (d <= 0 ? d + 1440 : d) / 60 };
@@ -306,8 +333,9 @@ function verInformes() {
     ${!mes && h`<section style="margin-top:24px"><h2>Dosis dadas cada mes</h2><div class="barras">${MESES.map((n, i) => { const l = R.filter(r => r.mes === `${a}-${p2(i + 1)}`), t = s(l, 'dadas') + s(l, 'no_dadas') + s(l, 'faltan'), d = s(l, 'dadas'); return h`<div><span>${n.slice(0, 3)}</span><i>${t > 0 && h`<u style="width:${d / t * 100}%"></u><s style="width:${100 - d / t * 100}%"></s>`}</i><em>${t ? `${d} de ${t}` : '–'}</em></div>` })}</div></section>`}
     <section style="margin-top:24px"><h2>Por medicina</h2><table><thead><tr><th>Medicina</th><th>Dadas</th><th>No se dio</th><th>Sin anotar</th></tr></thead><tbody>${Object.values(por).map(r => h`<tr><td><b>${r.nombre}</b><br>${r.dosis}</td><td>${r.dadas}</td><td>${r.no_dadas}</td><td>${r.faltan}</td></tr>`)}</tbody></table></section>
     ${inf.equipo.length > 0 && h`<section><h2>Quién las suministró</h2><table><tbody>${inf.equipo.map(r => h`<tr><td>${r.nombre}</td><td>${r.n} dosis</td></tr>`)}</tbody></table></section>`}
-    ${inf.actividades.length > 0 && h`<section><h2>Actividades</h2><table><tbody>${inf.actividades.map(r => h`<tr><td>${r.titulo}</td><td>${r.n}</td></tr>`)}</tbody></table></section>`}
-    ${inf.detalle && h`<section><h2>Detalle día por día</h2><table class="reg"><thead><tr><th>Día y hora</th><th>Qué</th><th>Quién</th></tr></thead><tbody>${inf.detalle.map(r => h`<tr><td>${+r.fecha.slice(8)} ${MESES[+r.fecha.slice(5, 7) - 1].slice(0, 3)}<br>${hora(r.hora)}</td><td><b>${r.titulo}</b> ${r.dosis}${r.estado !== 'hecha' && h`<br><span class="${r.estado === 'dada' ? '' : 'rojo'}">${NOM[r.estado]}</span>`}${r.nota && h`<br>${r.nota}`}</td><td>${r.responsable}</td></tr>`)}</tbody></table></section>`}`;
+    ${informePresion(mes, a)}
+    ${inf.actividades.some(r => r.titulo !== PRESION) && h`<section><h2>Actividades</h2><table><tbody>${inf.actividades.filter(r => r.titulo !== PRESION).map(r => h`<tr><td>${r.titulo}</td><td>${r.n}</td></tr>`)}</tbody></table></section>`}
+    ${mes && inf.detalle && h`<section><h2>Detalle día por día</h2><table class="reg"><thead><tr><th>Día y hora</th><th>Qué</th><th>Quién</th></tr></thead><tbody>${inf.detalle.map(r => h`<tr><td>${+r.fecha.slice(8)} ${MESES[+r.fecha.slice(5, 7) - 1].slice(0, 3)}<br>${hora(r.hora)}</td><td><b>${r.titulo}</b> ${r.dosis}${r.estado !== 'hecha' && h`<br><span class="${r.estado === 'dada' ? '' : 'rojo'}">${NOM[r.estado]}</span>`}${r.nota && h`<br>${r.nota}`}</td><td>${r.responsable}</td></tr>`)}</tbody></table></section>`}`;
   }
   return h`<h1 class="solo">Medicinas de ${paciente().nombre}</h1><div class="no chips"><button data-a="tipo" data-v="mes" ${new Html(mes ? 'class="si" aria-pressed="true"' : 'aria-pressed="false"')}>Por mes</button><button data-a="tipo" data-v="anio" ${new Html(mes ? 'aria-pressed="false"' : 'class="si" aria-pressed="true"')}>Por año</button></div>
   <div class="per"><button class="no" data-a="per" data-n="-1" aria-label="Anterior">‹</button><b>${titulo}</b><button class="no" data-a="per" data-n="1" aria-label="Siguiente" ${fin ? new Html('disabled') : ''}>›</button></div>${cuerpo}
@@ -355,10 +383,14 @@ const acciones = {
   },
   foto(b) { const m = D.medicinas.find(x => x.id === b.dataset.id); hoja('', m.nombre, h`<div id="c-foto"></div><p>${m.dosis}</p>`, ''); ponerFoto(m) },
   quitarFoto() { ctx.foto = { foto: null }; verPrevia('') },
-  actividad() { hoja('actividad', 'Anotar actividad', h`<div class="chips" role="group" aria-label="Actividad">${ACTIVIDADES.map((a, i) => h`<label><input type="radio" name="titulo" value="${a}" ${i ? '' : new Html('checked')}><span>${a}</span></label>`)}</div>${campoHora(hhmm())}${quien('Quién la hizo')}${campoNota('Detalle', 'Por ejemplo: presión 120/80, comió bien')}`) },
+  actividad() { hoja('actividad', 'Anotar actividad', h`<div class="chips" role="group" aria-label="Actividad">${ACTIVIDADES.map((a, i) => h`<label><input type="radio" name="titulo" value="${a}" ${i ? '' : new Html('checked')}><span>${a}</span></label>`)}</div>${campoHora(hhmm())}${quien('Quién la hizo')}${campoNota('Detalle', 'Por ejemplo: temperatura 36,5, comió bien')}`) },
+  presion() {
+    const n = (id, nombre, t, min, max, ej, req) => h`<label>${t}<input id="${id}" name="${nombre}" type="number" inputmode="numeric" min="${min}" max="${max}" step="1" placeholder="${ej}" ${req ? new Html('required') : ''}></label>`;
+    hoja('presion', 'Anotar presión arterial', h`<div class="dos">${n('pr-alta', 'alta', 'Alta', 50, 280, 'Primer número', true)}${n('pr-baja', 'baja', 'Baja', 30, 180, 'Segundo número', true)}</div>${n('pr-pulso', 'pulso', h`Pulso <small>(opcional)</small>`, 30, 220, 'Latidos por minuto', false)}${campoHora(hhmm())}${quien('Quién la tomó')}<label>Nota <small>(opcional)</small><textarea id="c-nota" name="nota" rows="2" maxlength="400" placeholder="Por ejemplo: en reposo, brazo izquierdo"></textarea></label>`);
+  },
   detalle(b) {
     const r = D.registros.find(x => x.id === b.dataset.id); ctx = { r };
-    hoja('', r.titulo, h`<p>${r.dosis}</p><p><b>${NOM[r.estado]}</b>, ${hora(r.hora)}${r.turno && `, programada a las ${hora(r.turno)}`}</p><p>${r.tipo === 'medicina' ? 'Suministró' : 'La hizo'}: ${r.responsable}</p>${r.anotado_por !== r.responsable && h`<p>Anotó: ${r.anotado_por}</p>`}${r.nota && h`<p>Nota: ${r.nota}</p>`}`, '', (D.yo.es_admin || r.anotado_por_id === D.yo.id) && h`<button type="button" class="mal" data-a="anular">Anular, fue un error</button>`);
+    hoja('', r.titulo, h`<p>${r.dosis}</p><p><b>${NOM[r.estado]}</b>, ${hora(r.hora)}${r.turno && `, programada a las ${hora(r.turno)}`}</p><p>${r.tipo === 'medicina' ? 'Suministró' : r.titulo === PRESION ? 'La tomó' : 'La hizo'}: ${r.responsable}</p>${r.anotado_por !== r.responsable && h`<p>Anotó: ${r.anotado_por}</p>`}${r.nota && h`<p>Nota: ${r.nota}</p>`}`, '', (D.yo.es_admin || r.anotado_por_id === D.yo.id) && h`<button type="button" class="mal" data-a="anular">Anular, fue un error</button>`);
   },
   async anular(b) { if (!b.dataset.seguro) { b.dataset.seguro = 1; b.textContent = 'Toque otra vez para anular'; return } b.disabled = true; await api('anular', { p_id: ctx.r.id }); HOJA.close(); await cargar(); avisar('Anulado') },
   medicina(b) {
@@ -415,6 +447,12 @@ const verPrevia = s => { const i = document.getElementById('previa'); i.hidden =
 const cajaHora = v => h`<input type="time" name="horas" aria-label="Hora" value="${v}">`;
 const activo = x => h`<label>Estado<select id="x-act" name="activo"><option value="si">Activa</option><option value="" ${x.activo ? '' : new Html('selected')}>Desactivada</option></select></label>`;
 const formularios = {
+  async presion(f) {
+    const a = +f.get('alta'), b = +f.get('baja'), p = f.get('pulso'), nota = f.get('nota').trim();
+    if (a <= b) throw new Error('La alta debe ser mayor que la baja. Revise los números.');
+    if (fecha === hoy() && f.get('hora') > hhmm()) throw new Error('Esa hora todavía no ha llegado.');
+    await registrar({ tipo: 'actividad', titulo: PRESION, hora: f.get('hora'), responsable_id: f.get('responsable_id'), nota: `${a}/${b} mmHg${p ? `, pulso ${+p}` : ''}${nota ? `. ${nota}` : ''}` });
+  },
   async turno(f) {
     const p = { quien_id: f.get('quien_id'), inicio: f.get('inicio'), fin: f.get('fin'), nota: f.get('nota') };
     if (ctx.g) p.id = ctx.g.id;
