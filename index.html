@@ -72,7 +72,8 @@ table{width:100%;border-collapse:collapse;margin-top:10px;font-size:15px}th,td{p
 .solo{display:none}
 @media print{:root{color-scheme:light}nav.pie,.cab,.no,.muestra,#aviso{display:none!important}.solo{display:block}main{padding:0;max-width:none}body{font-size:12px}table{font-size:11px}th,td{padding:4px}tr{break-inside:avoid}.barras u,.barras s,.cifras{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
-</style>
+
+summary{min-height:48px;display:flex;align-items:center;font-weight:700;color:var(--accion);cursor:pointer}</style>
 </head>
 <body>
 <div id="app"><p class="cargando">Abriendo…</p></div>
@@ -425,9 +426,10 @@ const verMedicinas = () => h`<h2>Medicinas</h2><p class="fila"><button class="si
 function verAjustes() {
   const yo = h`<section><h2>Mi cuenta</h2><p>${D.yo.nombre}</p><p class="fila"><button data-a="salir">Cerrar sesión</button></p></section>`;
   if (!D.yo.es_admin) return h`${comoInstalar()}${verAvisos()}${yo}`;
-  const fila = (x, a, s) => h`<li class="${x.activo ? '' : 'off'}"><div><h3>${x.nombre}</h3><p class="sub">${s}${!x.activo && ' Desactivada'}</p></div><button data-a="${a}" data-id="${x.id}">Cambiar</button></li>`;
-  return h`${comoInstalar()}<section><h2>Personas a cuidar</h2><ul class="lista">${D.pacientes.map(p => fila(p, 'paciente', `${p.tipo === 'bebe' ? 'Bebé. ' : ''}${p.nota}`))}</ul><p class="fila"><button data-a="paciente">Agregar persona a cuidar</button></p></section>
-  <section><h2>Enfermeras y familiares que anotan</h2><ul class="lista">${D.equipo.map(u => fila(u, 'usuario', `Cédula ${u.cedula}.${u.es_admin ? ' Administrador.' : ''}${D.avisos ? (u.avisos ? ' Avisos activados.' : ' Sin avisos.') : ''}`))}</ul><p class="fila"><button class="si" data-a="usuario">Registrar enfermera o familiar</button>${PWA && h`<button data-a="compartir">Enviar la aplicación</button>`}</p></section>${verAvisos()}${yo}`;
+  const fila = (x, a, s) => h`<li class="${x.activo ? '' : 'off'}"><div><h3>${x.nombre}</h3><p class="sub">${s}</p></div>${x.activo ? h`<button data-a="${a}" data-id="${x.id}">Cambiar</button>` : h`<button data-a="recuperar" data-k="${a}" data-id="${x.id}">Recuperar</button>`}</li>`;
+  const fuera = [...D.pacientes.filter(x => !x.activo).map(p => fila(p, 'paciente', 'Persona a cuidar')), ...D.equipo.filter(x => !x.activo).map(u => fila(u, 'usuario', `Cédula ${u.cedula}`))];
+  return h`${comoInstalar()}<section><h2>Personas a cuidar</h2><ul class="lista">${D.pacientes.filter(p => p.activo).map(p => fila(p, 'paciente', `${p.tipo === 'bebe' ? 'Bebé. ' : ''}${p.nota}`))}</ul><p class="fila"><button data-a="paciente">Agregar persona a cuidar</button></p></section>
+  <section><h2>Enfermeras y familiares que anotan</h2><ul class="lista">${D.equipo.filter(u => u.activo).map(u => fila(u, 'usuario', `Cédula ${u.cedula}.${u.es_admin ? ' Administrador.' : ''}${D.avisos ? (u.avisos ? ' Avisos activados.' : ' Sin avisos.') : ''}`))}</ul><p class="fila"><button class="si" data-a="usuario">Registrar enfermera o familiar</button>${PWA && h`<button data-a="compartir">Enviar la aplicación</button>`}</p></section>${verAvisos()}${yo}${fuera.length > 0 && h`<section><details><summary>Personas eliminadas (${fuera.length})</summary><ul class="lista">${fuera}</ul></details></section>`}`;
 }
 const NOM = { dada: 'Dada', no_dada: 'No se dio', falta: 'Sin anotar', hecha: 'Hecha' };
 function verInformes() {
@@ -549,12 +551,17 @@ const acciones = {
   paciente(b) {
     const p = D.pacientes.find(x => x.id === b.dataset.id) || { nombre: '', nota: '', activo: true }, viejo = D.pacientes.some(x => x.tipo === undefined); ctx = { p };
     hoja('paciente', p.id ? 'Cambiar persona a cuidar' : 'Agregar persona a cuidar', h`<label>Nombre<input id="p-nombre" name="nombre" required minlength="2" maxlength="80" value="${p.nombre}"></label>${viejo ? h`<p class="sub" style="margin-top:14px">Para registrar a un bebé, con leche, pañales y sueño, primero hay que publicar el código nuevo en Apps Script.</p>` : h`<label>Quién es</label><div class="chips">${[['adulto', 'Adulto'], ['bebe', 'Bebé']].map(([v, t]) => h`<label><input type="radio" name="tipo" value="${v}" ${(p.tipo || 'adulto') === v ? new Html('checked') : ''}><span>${t}</span></label>`)}</div>
-    <div id="p-bebe" ${p.tipo === 'bebe' ? '' : new Html('hidden')}><p class="sub">Se anotan su leche, comidas, pañales, sueño, peso y vacunas, además de sus medicinas.</p><label>Quién recibe siempre los avisos de sus medicinas<select id="p-avisar" name="avisar_id"><option value="">Solo quien esté de turno</option>${D.equipo.filter(u => u.activo).map(u => h`<option value="${u.id}" ${u.id === p.avisar_id ? new Html('selected') : ''}>${u.nombre}</option>`)}</select></label><p class="sub">Si nadie puede recibirlos, les llegan a los administradores.</p></div>`}<label>Nota <small>(opcional: alergias, teléfono del médico)</small><textarea id="p-nota" name="nota" maxlength="500" rows="2">${p.nota}</textarea></label>${p.id && activo(p)}`);
+    <div id="p-bebe" ${p.tipo === 'bebe' ? '' : new Html('hidden')}><p class="sub">Se anotan su leche, comidas, pañales, sueño, peso y vacunas, además de sus medicinas.</p><label>Quién recibe siempre los avisos de sus medicinas<select id="p-avisar" name="avisar_id"><option value="">Solo quien esté de turno</option>${D.equipo.filter(u => u.activo).map(u => h`<option value="${u.id}" ${u.id === p.avisar_id ? new Html('selected') : ''}>${u.nombre}</option>`)}</select></label><p class="sub">Si nadie puede recibirlos, les llegan a los administradores.</p></div>`}<label>Nota <small>(opcional: alergias, teléfono del médico)</small><textarea id="p-nota" name="nota" maxlength="500" rows="2">${p.nota}</textarea></label>`, 'Guardar', p.id && ELIMINAR);
   },
   usuario(b) {
     const u = D.equipo.find(x => x.id === b.dataset.id) || { nombre: '', cedula: '', activo: true }; ctx = { u };
-    hoja('usuario', u.id ? 'Cambiar datos' : 'Registrar enfermera o familiar', h`<label>Nombre<input id="u-nombre" name="nombre" required minlength="2" maxlength="80" value="${u.nombre}"></label><label>Cédula<input id="u-cedula" name="cedula" required inputmode="numeric" maxlength="20" value="${u.cedula}"></label>${u.id && !u.es_admin && activo(u)}${u.id && h`<div class="chips" style="margin-top:14px"><label><input type="checkbox" name="clave_nueva"><span>${u.es_admin ? 'Darle una clave nueva' : 'Cerrar su sesión en todos los celulares'}</span></label></div>`}`);
+    hoja('usuario', u.id ? 'Cambiar datos' : 'Registrar enfermera o familiar', h`<label>Nombre<input id="u-nombre" name="nombre" required minlength="2" maxlength="80" value="${u.nombre}"></label><label>Cédula<input id="u-cedula" name="cedula" required inputmode="numeric" maxlength="20" value="${u.cedula}"></label>${u.id && h`<div class="chips" style="margin-top:14px"><label><input type="checkbox" name="clave_nueva"><span>${u.es_admin ? 'Darle una clave nueva' : 'Cerrar su sesión en todos los celulares'}</span></label></div>`}`, 'Guardar', u.id && !u.es_admin && ELIMINAR);
   },
+  eliminar() {
+    const x = ctx.u || ctx.p, u = !!ctx.u; 
+    hoja('eliminar', `¿Eliminar a ${x.nombre}?`, u ? h`<p>Deja de aparecer en la aplicación y ya no podrá entrar.</p><p style="margin-top:10px">Lo que anotó se conserva en los informes. Si tenía turnos asignados, quítelos en Turnos.</p>` : h`<p>Deja de aparecer en la aplicación, y no se podrá anotar nada más para esta persona.</p><p style="margin-top:10px">Lo ya anotado se conserva. Si la recupera, vuelve con todo.</p>`, '', h`<button class="mal">Sí, eliminar</button>`);
+  },
+  async recuperar(b) { const u = b.dataset.k === 'usuario', x = (u ? D.equipo : D.pacientes).find(y => y.id === b.dataset.id); b.disabled = true; await ponerActivo(u, x, true); await cargar(); avisar(`${x.nombre} está de nuevo en la lista`) },
   cual(b) { soloPresion = !!b.dataset.v; pintar() },
   verPresion() { soloPresion = true; vista = 'informes'; per = { tipo: 'semana', f: fecha }; scrollTo(0, 0); cargarInforme() },
   tipo(b) { per = { tipo: b.dataset.v, f: per.f }; cargarInforme() },
@@ -589,8 +596,10 @@ const verLeche = () => { const v = n => HOJA.querySelector(`[name=${n}]:checked`
 const entre = (v, min, max, m) => { const n = aNumero(v); if (n == null || n < min || n > max) throw new Error(m); return n };
 const verPrevia = s => { const i = document.getElementById('previa'); i.hidden = !s; i.src = s; document.getElementById('m-quitar').hidden = !s };
 const cajaHora = v => h`<input type="time" name="horas" aria-label="Hora" value="${v}">`;
-const activo = x => h`<label>Estado<select id="x-act" name="activo"><option value="si">Activa</option><option value="" ${x.activo ? '' : new Html('selected')}>Desactivada</option></select></label>`;
+const ELIMINAR = h`<button type="button" class="mal" data-a="eliminar">Eliminar</button>`;
+const ponerActivo = (u, x, si) => u ? api('guardar_usuario', { p: { id: x.id, nombre: x.nombre, cedula: x.cedula, activo: si } }) : api('guardar_paciente', { p: { id: x.id, nombre: x.nombre, nota: x.nota, activo: si } });
 const formularios = {
+  async eliminar() { await ponerActivo(!!ctx.u, ctx.u || ctx.p, false); avisar('Eliminada') },
   async bebe(f) {
     const { k, titulo } = ctx, v = n => String(f.get(n) ?? '').trim(), hr = v('hora'); let t = titulo, n;
     if (fecha === hoy() && hr > hhmm()) throw new Error('Esa hora todavía no ha llegado.');
@@ -654,12 +663,12 @@ const formularios = {
     if (ctx.foto) try { await api('guardar_foto', { p_id: id, p_foto: ctx.foto.foto, p_mini: ctx.foto.mini }) } catch (e) { throw new Error('La medicina quedó guardada, pero la foto no. ' + e.message) }
     avisar(ctx.nueva && horas.some(t => t < hhmm()) ? 'Guardada. Las horas que ya pasaron empiezan mañana' : 'Guardado');
   },
-  async paciente(f) { await api('guardar_paciente', { p: { id: ctx.p.id, nombre: f.get('nombre'), nota: f.get('nota'), ...(f.get('tipo') && { tipo: f.get('tipo'), avisar_id: f.get('avisar_id') }), activo: !ctx.p.id || !!f.get('activo') } }); avisar('Guardado') },
+  async paciente(f) { await api('guardar_paciente', { p: { id: ctx.p.id, nombre: f.get('nombre'), nota: f.get('nota'), ...(f.get('tipo') && { tipo: f.get('tipo'), avisar_id: f.get('avisar_id') }), activo: true } }); avisar('Guardado') },
   async usuario(f) {
-    const nombre = f.get('nombre'), cedula = f.get('cedula').replace(/[^0-9a-z]/gi, '');
-    const r = await api('guardar_usuario', { p: { id: ctx.u.id, nombre, cedula, activo: !ctx.u.id || ctx.u.es_admin || !!f.get('activo'), clave_nueva: !!f.get('clave_nueva') } });
+    const nombre = f.get('nombre'), cedula = f.get('cedula').replace(/[^0-9a-z]/gi, ''), antes = !ctx.u.id && D.equipo.find(x => !x.activo && x.cedula === cedula.toUpperCase()); /* quien se eliminó y vuelve conserva su historia */
+    const r = await api('guardar_usuario', { p: { id: ctx.u.id || antes?.id, nombre, cedula, activo: true, clave_nueva: !!f.get('clave_nueva') } });
     if (r.pin) { hoja('', `Clave de ${nombre}`, h`<p class="clave">${r.pin}</p><p>Entréguesela solo a esa persona. Entra con su cédula y esta clave. Esta pantalla no se vuelve a mostrar; si se pierde, se le da una nueva.</p>`, ''); return true }
-    if (r.por_cedula) { hoja('', `${nombre} ya puede entrar`, h`<p>Debe escribir su número de cédula en las dos casillas:</p><p class="clave">${cedula}</p>`, ''); return true }
+    if (r.por_cedula || antes) { hoja('', `${nombre} ya puede entrar`, h`<p>Debe escribir su número de cédula en las dos casillas:</p><p class="clave">${cedula}</p>`, ''); return true }
     avisar('Guardado');
   }
 };
