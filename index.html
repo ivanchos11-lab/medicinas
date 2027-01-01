@@ -196,7 +196,7 @@ async function registrar(p) {
 }
 
 /* ---------- estado ---------- */
-let D = null, vista = 'hoy', fecha = hoy(), ultimoHoy = hoy(), per = { tipo: 'mes', f: hoy().slice(0, 7) }, inf = null, semana = lunes(hoy()), sem = null, sinSenal = false, turnoCarga = 0;
+let D = null, vista = 'hoy', fecha = hoy(), ultimoHoy = hoy(), per = { tipo: 'mes', f: hoy() }, inf = null, semana = lunes(hoy()), sem = null, sinSenal = false, turnoCarga = 0;
 async function cargar() {
   const n = ++turnoCarga;
   try {
@@ -224,9 +224,17 @@ async function cargarTurnos() {
   let r; try { r = { k, l: await api('horario', { p_paciente: D.paciente_id, p_desde: mover(semana, -1), p_hasta: mover(semana, 6) }) } } catch (e) { r = { k, error: e.message } }
   if (D && k === D.paciente_id + semana) { sem = r; if (vista === 'turnos') pintar() }
 }
-function pedirInforme(detalle) {
-  const [a, m] = per.f.split('-').map(Number), d = per.tipo === 'mes' ? [`${per.f}-01`, iso(new Date(a, m, 0))] : [`${a}-01-01`, `${a}-12-31`];
-  return api('informe', { p_paciente: D.paciente_id, p_desde: d[0], p_hasta: d[1], p_ahora: `${hoy()}T${hhmm()}`, p_detalle: detalle });
+function rangoPer() {
+  const [a, m] = per.f.split('-').map(Number), l = lunes(per.f);
+  return per.tipo === 'semana' ? [l, mover(l, 6)] : per.tipo === 'mes' ? [`${a}-${p2(m)}-01`, iso(new Date(a, m, 0))] : [`${a}-01-01`, `${a}-12-31`];
+}
+async function pedirInforme(detalle) {
+  const [d, h] = rangoPer(), pedir = (x, y) => api('informe', { p_paciente: D.paciente_id, p_desde: x, p_hasta: y, p_ahora: `${hoy()}T${hhmm()}`, p_detalle: detalle });
+  if (d.slice(0, 4) === h.slice(0, 4)) return pedir(d, h);
+  /* Semana que cruza de año: el servidor guarda cada año aparte, así que se piden las dos partes y se suman. */
+  const [x, y] = await Promise.all([pedir(d, d.slice(0, 4) + '-12-31'), pedir(h.slice(0, 4) + '-01-01', h)]);
+  const sumar = k => Object.values([...x[k], ...y[k]].reduce((o, v) => { const c = v.nombre || v.titulo; o[c] = { ...v, n: v.n + (o[c]?.n || 0) }; return o }, {})).sort((p, q) => q.n - p.n);
+  return { resumen: [...x.resumen, ...y.resumen], actividades: sumar('actividades'), equipo: sumar('equipo'), detalle: detalle ? [...x.detalle, ...y.detalle] : null };
 }
 
 /* ---------- pantallas ---------- */
@@ -279,11 +287,11 @@ function verPresion(enCola) {
   <p class="${faltan > 0 && urge ? 'rojo' : ''}" style="padding:10px 4px 0">${faltan > 0 ? h`<b>${faltan > 1 ? `Faltan ${faltan} tomas` : 'Falta 1 toma'}</b> de las ${MIN_TOMAS} del día` : h`${t.length} tomas anotadas. Se cumplió el mínimo de ${MIN_TOMAS}.`}</p>
   <div class="fila"><button class="si" data-a="presion">Anotar presión</button></div></section>`;
 }
-function informePresion(mes, a) {
+function informePresion(mes) {
   const t = tomasDe(inf.detalle || []); if (!t.length) return h`<section><h2>Presión arterial</h2><p class="sub">No hay tomas anotadas en este periodo.</p></section>`;
   const prom = (l, k) => Math.round(l.reduce((x, y) => x + y[k], 0) / l.length), par = l => `${prom(l, 'alta')}/${prom(l, 'baja')}`, grupos = (l, k) => l.reduce((o, x) => ((o[k(x)] ||= []).push(x), o), {});
   const dias = grupos(t, x => x.fecha), cumplidos = l => Object.values(grupos(l, x => x.fecha)).filter(x => x.length >= MIN_TOMAS).length, r = k => `${Math.min(...t.map(x => x[k]))} a ${Math.max(...t.map(x => x[k]))}`;
-  const [am, mm] = per.f.split('-').map(Number), finP = mes ? iso(new Date(am, mm, 0)) : `${a}-12-31`, hasta = finP < hoy() ? finP : hoy(), total = Math.round((new Date(hasta + 'T12:00') - new Date(t[0].fecha + 'T12:00')) / 864e5) + 1;
+  const finP = rangoPer()[1], hasta = finP < hoy() ? finP : hoy(), total = Math.round((new Date(hasta + 'T12:00') - new Date(t[0].fecha + 'T12:00')) / 864e5) + 1;
   return h`<section><h2>Presión arterial</h2><p>Promedio <b>${par(t)}</b> en ${t.length} ${t.length > 1 ? 'tomas' : 'toma'}. Alta: de ${r('alta')}. Baja: de ${r('baja')}.</p>
   <p>Mínimo de ${MIN_TOMAS} tomas cumplido en <b>${cumplidos(t)} de ${total}</b> ${total > 1 ? 'días' : 'día'}, desde la primera toma de este periodo.</p>
   ${mes ? h`<table class="reg"><thead><tr><th>Día</th><th>Tomas</th></tr></thead><tbody>${Object.entries(dias).map(([f, l]) => h`<tr><td>${+f.slice(8)} ${MESES[+f.slice(5, 7) - 1].slice(0, 3)}</td><td>${l.map(p => h`<div><b>${p.alta}/${p.baja}</b>, ${hora(p.hora)}${p.pulso && `, pulso ${p.pulso}`}</div>`)}${l.length < MIN_TOMAS && h`<div class="rojo">Solo ${l.length} ${l.length > 1 ? 'tomas' : 'toma'}</div>`}</td></tr>`)}</tbody></table>`
@@ -322,7 +330,8 @@ function verAjustes() {
 }
 const NOM = { dada: 'Dada', no_dada: 'No se dio', falta: 'Sin anotar', hecha: 'Hecha' };
 function verInformes() {
-  const mes = per.tipo === 'mes', [a, m] = per.f.split('-').map(Number), titulo = mes ? `${MESES[m - 1]} de ${a}` : `Año ${a}`, fin = mes ? per.f >= hoy().slice(0, 7) : a >= +hoy().slice(0, 4);
+  const mes = per.tipo !== 'anio', [a, m] = per.f.split('-').map(Number), [ini, ult] = rangoPer(), dm = f => `${+f.slice(8)} de ${MESES[+f.slice(5, 7) - 1]}`;
+  const titulo = per.tipo === 'semana' ? `${dm(ini)} al ${dm(ult)} de ${ult.slice(0, 4)}` : mes ? `${MESES[m - 1]} de ${a}` : `Año ${a}`, fin = ult >= hoy();
   let cuerpo = h`<p class="sub" style="margin-top:20px">Preparando el informe…</p>`;
   if (inf?.error) cuerpo = h`<p class="error">${inf.error}</p>`;
   else if (inf) {
@@ -333,11 +342,11 @@ function verInformes() {
     ${!mes && h`<section style="margin-top:24px"><h2>Dosis dadas cada mes</h2><div class="barras">${MESES.map((n, i) => { const l = R.filter(r => r.mes === `${a}-${p2(i + 1)}`), t = s(l, 'dadas') + s(l, 'no_dadas') + s(l, 'faltan'), d = s(l, 'dadas'); return h`<div><span>${n.slice(0, 3)}</span><i>${t > 0 && h`<u style="width:${d / t * 100}%"></u><s style="width:${100 - d / t * 100}%"></s>`}</i><em>${t ? `${d} de ${t}` : '–'}</em></div>` })}</div></section>`}
     <section style="margin-top:24px"><h2>Por medicina</h2><table><thead><tr><th>Medicina</th><th>Dadas</th><th>No se dio</th><th>Sin anotar</th></tr></thead><tbody>${Object.values(por).map(r => h`<tr><td><b>${r.nombre}</b><br>${r.dosis}</td><td>${r.dadas}</td><td>${r.no_dadas}</td><td>${r.faltan}</td></tr>`)}</tbody></table></section>
     ${inf.equipo.length > 0 && h`<section><h2>Quién las suministró</h2><table><tbody>${inf.equipo.map(r => h`<tr><td>${r.nombre}</td><td>${r.n} dosis</td></tr>`)}</tbody></table></section>`}
-    ${informePresion(mes, a)}
+    ${informePresion(mes)}
     ${inf.actividades.some(r => r.titulo !== PRESION) && h`<section><h2>Actividades</h2><table><tbody>${inf.actividades.filter(r => r.titulo !== PRESION).map(r => h`<tr><td>${r.titulo}</td><td>${r.n}</td></tr>`)}</tbody></table></section>`}
     ${mes && inf.detalle && h`<section><h2>Detalle día por día</h2><table class="reg"><thead><tr><th>Día y hora</th><th>Qué</th><th>Quién</th></tr></thead><tbody>${inf.detalle.map(r => h`<tr><td>${+r.fecha.slice(8)} ${MESES[+r.fecha.slice(5, 7) - 1].slice(0, 3)}<br>${hora(r.hora)}</td><td><b>${r.titulo}</b> ${r.dosis}${r.estado !== 'hecha' && h`<br><span class="${r.estado === 'dada' ? '' : 'rojo'}">${NOM[r.estado]}</span>`}${r.nota && h`<br>${r.nota}`}</td><td>${r.responsable}</td></tr>`)}</tbody></table></section>`}`;
   }
-  return h`<h1 class="solo">Medicinas de ${paciente().nombre}</h1><div class="no chips"><button data-a="tipo" data-v="mes" ${new Html(mes ? 'class="si" aria-pressed="true"' : 'aria-pressed="false"')}>Por mes</button><button data-a="tipo" data-v="anio" ${new Html(mes ? 'aria-pressed="false"' : 'class="si" aria-pressed="true"')}>Por año</button></div>
+  return h`<h1 class="solo">Medicinas de ${paciente().nombre}</h1><div class="no chips">${[['semana', 'Por semana'], ['mes', 'Por mes'], ['anio', 'Por año']].map(([v, t]) => h`<button data-a="tipo" data-v="${v}" class="${per.tipo === v ? 'si' : ''}" aria-pressed="${per.tipo === v}">${t}</button>`)}</div>
   <div class="per"><button class="no" data-a="per" data-n="-1" aria-label="Anterior">‹</button><b>${titulo}</b><button class="no" data-a="per" data-n="1" aria-label="Siguiente" ${fin ? new Html('disabled') : ''}>›</button></div>${cuerpo}
   ${inf && !inf.error && h`<div class="fila no"><button data-a="imprimir">Imprimir o guardar PDF</button><button data-a="excel">Descargar para Excel</button></div>`}`;
 }
@@ -426,13 +435,17 @@ const acciones = {
     hoja('usuario', u.id ? 'Cambiar datos' : 'Registrar enfermera o familiar', h`<label>Nombre<input id="u-nombre" name="nombre" required minlength="2" maxlength="80" value="${u.nombre}"></label><label>Cédula<input id="u-cedula" name="cedula" required inputmode="numeric" maxlength="20" value="${u.cedula}"></label>${u.id && !u.es_admin && activo(u)}${u.id && h`<div class="chips" style="margin-top:14px"><label><input type="checkbox" name="clave_nueva"><span>${u.es_admin ? 'Darle una clave nueva' : 'Cerrar su sesión en todos los celulares'}</span></label></div>`}`);
   },
   tipo(b) { per = { tipo: b.dataset.v, f: per.f }; cargarInforme() },
-  per(b) { const [a, m] = per.f.split('-').map(Number), n = +b.dataset.n; let f = iso(new Date(a + (per.tipo === 'mes' ? 0 : n), m - 1 + (per.tipo === 'mes' ? n : 0), 1)).slice(0, 7); if (f > hoy().slice(0, 7)) f = hoy().slice(0, 7); per = { tipo: per.tipo, f }; cargarInforme() },
+  per(b) {
+    const [a, m] = per.f.split('-').map(Number), n = +b.dataset.n; let f = per.tipo === 'semana' ? mover(per.f, n * 7) : per.tipo === 'mes' ? iso(new Date(a, m - 1 + n, 1)) : iso(new Date(a + n, m - 1, 1));
+    if (f > hoy() || (per.tipo !== 'semana' && f.slice(0, 7) === hoy().slice(0, 7))) f = hoy();
+    per = { tipo: per.tipo, f }; cargarInforme();
+  },
   imprimir() { MUESTRA ? avisar('En la versión de muestra no se puede imprimir. En la app instalada, sí.') : print() },
   async excel() {
     if (MUESTRA) return avisar('En la versión de muestra no se puede descargar. En la app instalada, sí.');
     const d = (await pedirInforme(true)).detalle, c = v => { v = String(v ?? ''); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return `"${v.replace(/"/g, '""')}"` };
     const t = [['Fecha', 'Hora', 'Hora programada', 'Medicina o actividad', 'Dosis', 'Estado', 'Quién', 'Anotó', 'Nota'], ...d.map(r => [r.fecha, r.estado === 'falta' ? '' : r.hora, r.turno, r.titulo, r.dosis, NOM[r.estado], r.responsable, r.anotado_por, r.nota])].map(f => f.map(c).join(';')).join('\r\n');
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + t], { type: 'text/csv;charset=utf-8' })); a.download = `medicinas-${per.tipo === 'mes' ? per.f : per.f.slice(0, 4)}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + t], { type: 'text/csv;charset=utf-8' })); a.download = `medicinas-${per.tipo === 'semana' ? 'semana-' + lunes(per.f) : per.f.slice(0, per.tipo === 'mes' ? 7 : 4)}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
   },
   async instalar() { const i = instalador; if (!i) return; i.prompt(); if ((await i.userChoice).outcome === 'accepted') { instalador = null; avisar('Listo. Ábrala desde el icono Medicinas') } },
   async compartir() { const t = 'Control de medicinas. Abra este enlace e instale la aplicación: ' + enlace(); try { if (navigator.share) return await navigator.share({ text: t }); await navigator.clipboard.writeText(t); avisar('Enlace copiado') } catch (e) { if (e.name !== 'AbortError') hoja('', 'Enlace de la aplicación', h`<p style="overflow-wrap:anywhere">${enlace()}</p>`, '') } },
