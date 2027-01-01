@@ -1,5 +1,5 @@
 // Guarda las pantallas para que la app abra sin señal. Los datos nunca pasan por aquí.
-const V = 'med-13';
+const V = 'med-14';
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(['./', 'manifest.webmanifest', 'icono-192.png', 'icono-512.png'])).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('med-') && x !== V).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

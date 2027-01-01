@@ -201,7 +201,7 @@ const invitarAvisos = () => avisosPosibles() && !avisosActivos() && !pausados() 
 function verAvisos() {
   if (!PWA) return '';
   let c;
-  if (D.avisos === undefined || D.avisos === '') { if (!D.yo.es_admin) return ''; c = h`<p>Para usar los avisos falta un paso en Apps Script. Está en la parte “Avisos automáticos” de la guía.</p>` }
+  if (D.avisos === undefined || D.avisos === '') { if (!D.yo.es_admin) return ''; c = D.avisos === undefined ? h`<p>Para usar los avisos falta publicar el código nuevo en Apps Script. Los pasos están en la parte “Si ya la había instalado” de la guía.</p>` : h`<p>El código nuevo ya está publicado. Falta ejecutar la función <b>activarAvisos</b> en Apps Script y aceptar los permisos. Después, cierre y abra esta aplicación.</p>` }
   else if (!avisosPosibles()) c = h`<p>${IPHONE ? 'En iPhone, los avisos funcionan solo con la aplicación agregada a inicio y abierta desde su icono. Necesita iOS 16.4 o más nuevo.' : 'Este navegador no permite avisos. Use Chrome.'}</p>`;
   else if (avisosActivos()) c = h`<p>Activados en este celular. Le llegarán cuando esté de turno.</p><p class="fila"><button class="si" data-a="avisosProbar">Enviar aviso de prueba</button><button data-a="avisosNo">Desactivar</button></p>`;
   else if (Notification.permission === 'denied') c = h`<p>El celular tiene bloqueados los avisos de esta aplicación. Permítalos en los ajustes del celular, en Notificaciones, y vuelva a abrirla.</p>`;
