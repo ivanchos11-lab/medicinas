@@ -61,7 +61,7 @@ dialog::backdrop{background:#0a1230a6}dialog form{padding:22px 18px calc(18px + 
 .entrada img{width:84px;height:84px;margin-bottom:18px;display:block}.entrada h1{font-size:40px}.entrada .caja{background:var(--bg);border-radius:24px 24px 0 0}.entrada form{max-width:480px;margin:auto;padding:24px}.entrada form>button{width:100%;margin-top:20px}
 .instalar{background:var(--cielo);border-radius:14px;padding:14px;margin:18px 0}.instalar button{width:100%}.guardia{background:var(--cielo);border-radius:12px;padding:10px 14px;margin-bottom:16px}.dos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .semana{margin-top:12px}.semana section{display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;padding:12px;margin:0;border-bottom:1px solid var(--linea)}.semana .hoy{background:var(--cielo);border-radius:14px;border-bottom:0}.semana p{padding:4px 0}
-.turno{display:block;width:100%;text-align:start;background:var(--cielo);border-radius:10px;padding:10px 12px;font-weight:400}.hoy .turno{background:var(--bg)}.turno+.turno{margin-top:6px}.turno span{display:block;font-size:15px;color:var(--sub)}.turno.mio{outline:2px solid var(--accion)}.lectura{font-size:24px}section>h2+p+p{margin-top:4px}.clave{font-size:44px;font-weight:700;letter-spacing:.08em;text-align:center;background:var(--cielo);border-radius:14px;padding:14px;margin:14px 0}
+.turno{display:block;width:100%;text-align:start;background:var(--cielo);border-radius:10px;padding:10px 12px;font-weight:400}.hoy .turno{background:var(--bg)}.turno+.turno{margin-top:6px}.turno span{display:block;font-size:15px;color:var(--sub)}.turno.mio{outline:2px solid var(--accion)}.lectura{font-size:24px}td .lectura{font-size:19px}.cifras.pr b{font-size:clamp(20px,6.4vw,30px)}.cifras.pr div{padding-inline:4px;font-size:15px}.informe{margin-bottom:12px}.informe button{padding-inline:8px}section>h2+p+p{margin-top:4px}.clave{font-size:44px;font-weight:700;letter-spacing:.08em;text-align:center;background:var(--cielo);border-radius:14px;padding:14px;margin:14px 0}
 .cifras{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--cielo);border-radius:18px;margin-top:14px}.cifras div{padding:14px 10px;text-align:center}.cifras b{display:block;font-size:34px;line-height:1.1}
 .barras{margin-top:12px}.barras div{display:grid;grid-template-columns:44px minmax(0,1fr) 84px;gap:8px;align-items:center;min-height:30px;font-size:15px}.barras i{display:flex;height:18px;background:var(--cielo);border-radius:4px;overflow:hidden}.barras u{background:var(--accion)}.barras s{background:var(--alerta)}.barras em{font-style:normal;text-align:end}
 table{width:100%;border-collapse:collapse;margin-top:10px;font-size:15px}th,td{padding:9px 4px;border-bottom:1px solid var(--linea);text-align:end;vertical-align:top}th:first-child,td:first-child{text-align:start;overflow-wrap:anywhere}
@@ -196,7 +196,7 @@ async function registrar(p) {
 }
 
 /* ---------- estado ---------- */
-let D = null, vista = 'hoy', fecha = hoy(), ultimoHoy = hoy(), per = { tipo: 'mes', f: hoy() }, inf = null, semana = lunes(hoy()), sem = null, sinSenal = false, turnoCarga = 0;
+let D = null, vista = 'hoy', fecha = hoy(), ultimoHoy = hoy(), per = { tipo: 'mes', f: hoy() }, soloPresion = false, inf = null, semana = lunes(hoy()), sem = null, sinSenal = false, turnoCarga = 0;
 async function cargar() {
   const n = ++turnoCarga;
   try {
@@ -285,17 +285,31 @@ function verPresion(enCola) {
   return h`<section class="franja"><h2>Presión arterial</h2>
   ${t.map(p => { const c = h`<div class="izq"><time>${corta(p.hora)}</time></div><div><h3 class="lectura">${p.alta}/${p.baja}</h3><p>${p.pulso && `Pulso ${p.pulso}. `}${p.nota}</p>${p.quien && h`<p>Tomada por ${p.quien}</p>`}</div>`; return ids.has(p.id) ? h`<div class="toma">${c}<span class="sub">Por enviar</span></div>` : h`<button class="toma" data-a="detalle" data-id="${p.id}">${c}<span aria-hidden="true">✓</span></button>` })}
   <p class="${faltan > 0 && urge ? 'rojo' : ''}" style="padding:10px 4px 0">${faltan > 0 ? h`<b>${faltan > 1 ? `Faltan ${faltan} tomas` : 'Falta 1 toma'}</b> de las ${MIN_TOMAS} del día` : h`${t.length} tomas anotadas. Se cumplió el mínimo de ${MIN_TOMAS}.`}</p>
-  <div class="fila"><button class="si" data-a="presion">Anotar presión</button></div></section>`;
+  <div class="fila"><button class="si" data-a="presion">Anotar presión</button><button style="background:var(--bg)" data-a="verPresion">Ver informe</button></div></section>`;
+}
+const prom = (l, k) => Math.round(l.reduce((x, y) => x + y[k], 0) / l.length), par = l => `${prom(l, 'alta')}/${prom(l, 'baja')}`, grupos = (l, k) => l.reduce((o, x) => ((o[k(x)] ||= []).push(x), o), {});
+const cumplidos = l => Object.values(grupos(l, x => x.fecha)).filter(x => x.length >= MIN_TOMAS).length;
+function cumplePresion(t) {
+  const f = rangoPer()[1], hasta = f < hoy() ? f : hoy(), n = Math.round((new Date(hasta + 'T12:00') - new Date(t[0].fecha + 'T12:00')) / 864e5) + 1;
+  return h`Mínimo de ${MIN_TOMAS} tomas cumplido en <b>${cumplidos(t)} de ${n}</b> ${n > 1 ? 'días' : 'día'}, desde la primera toma de este periodo.`;
+}
+const resumenMeses = t => h`<table><thead><tr><th>Mes</th><th>Promedio</th><th>Tomas</th><th>Días con ${MIN_TOMAS} o más</th></tr></thead><tbody>${Object.entries(grupos(t, x => x.fecha.slice(0, 7))).map(([m, l]) => h`<tr><td>${MESES[+m.slice(5) - 1]}</td><td>${par(l)}</td><td>${l.length}</td><td>${cumplidos(l)}</td></tr>`)}</tbody></table>`;
+function informeSoloPresion(mes) {
+  const t = tomasDe(inf.detalle || []); if (!t.length) return h`<p style="margin-top:20px">No hay tomas de presión anotadas en este periodo.</p>`;
+  const por = grupos(t, x => x.fecha), pul = t.filter(x => x.pulso);
+  const max = t.reduce((x, y) => y.alta > x.alta ? y : x), min = t.reduce((x, y) => y.alta < x.alta ? y : x), cuando = p => `${+p.fecha.slice(8)} ${MESES[+p.fecha.slice(5, 7) - 1].slice(0, 3)}`;
+  return h`<div class="cifras pr"><div><b>${par(t)}</b>promedio</div><div><b>${max.alta}/${max.baja}</b>más alta, ${cuando(max)}</div><div><b>${min.alta}/${min.baja}</b>más baja, ${cuando(min)}</div></div>
+  <p style="margin-top:14px">${t.length} ${t.length > 1 ? 'tomas' : 'toma'}${pul.length > 0 && `, con pulso promedio de ${prom(pul, 'pulso')}`}. ${cumplePresion(t)}</p>
+  ${!mes && resumenMeses(t)}
+  ${mes && h`<section style="margin-top:24px"><h2>Tomas de cada día</h2><table class="reg"><thead><tr><th>Día y hora</th><th>Presión</th><th>Pulso</th><th>Quién la tomó</th></tr></thead><tbody>${Object.entries(por).map(([f, l]) => l.map((p, i) => h`<tr><td>${i === 0 && h`<b>${DIAS[new Date(f + 'T12:00').getDay()]} ${cuando(p)}</b><br>`}${hora(p.hora)}</td><td><b class="lectura">${p.alta}/${p.baja}</b>${i === l.length - 1 && l.length < MIN_TOMAS && h`<br><span class="rojo">Solo ${l.length} ${l.length > 1 ? 'tomas' : 'toma'}</span>`}</td><td>${p.pulso || '–'}</td><td>${p.quien}${p.nota && h`<br>${p.nota}`}</td></tr>`))}</tbody></table></section>`}`;
 }
 function informePresion(mes) {
   const t = tomasDe(inf.detalle || []); if (!t.length) return h`<section><h2>Presión arterial</h2><p class="sub">No hay tomas anotadas en este periodo.</p></section>`;
-  const prom = (l, k) => Math.round(l.reduce((x, y) => x + y[k], 0) / l.length), par = l => `${prom(l, 'alta')}/${prom(l, 'baja')}`, grupos = (l, k) => l.reduce((o, x) => ((o[k(x)] ||= []).push(x), o), {});
-  const dias = grupos(t, x => x.fecha), cumplidos = l => Object.values(grupos(l, x => x.fecha)).filter(x => x.length >= MIN_TOMAS).length, r = k => `${Math.min(...t.map(x => x[k]))} a ${Math.max(...t.map(x => x[k]))}`;
-  const finP = rangoPer()[1], hasta = finP < hoy() ? finP : hoy(), total = Math.round((new Date(hasta + 'T12:00') - new Date(t[0].fecha + 'T12:00')) / 864e5) + 1;
+  const dias = grupos(t, x => x.fecha), r = k => `${Math.min(...t.map(x => x[k]))} a ${Math.max(...t.map(x => x[k]))}`;
   return h`<section><h2>Presión arterial</h2><p>Promedio <b>${par(t)}</b> en ${t.length} ${t.length > 1 ? 'tomas' : 'toma'}. Alta: de ${r('alta')}. Baja: de ${r('baja')}.</p>
-  <p>Mínimo de ${MIN_TOMAS} tomas cumplido en <b>${cumplidos(t)} de ${total}</b> ${total > 1 ? 'días' : 'día'}, desde la primera toma de este periodo.</p>
+  <p>${cumplePresion(t)}</p>
   ${mes ? h`<table class="reg"><thead><tr><th>Día</th><th>Tomas</th></tr></thead><tbody>${Object.entries(dias).map(([f, l]) => h`<tr><td>${+f.slice(8)} ${MESES[+f.slice(5, 7) - 1].slice(0, 3)}</td><td>${l.map(p => h`<div><b>${p.alta}/${p.baja}</b>, ${hora(p.hora)}${p.pulso && `, pulso ${p.pulso}`}</div>`)}${l.length < MIN_TOMAS && h`<div class="rojo">Solo ${l.length} ${l.length > 1 ? 'tomas' : 'toma'}</div>`}</td></tr>`)}</tbody></table>`
-    : h`<table><thead><tr><th>Mes</th><th>Promedio</th><th>Tomas</th><th>Días con ${MIN_TOMAS} o más</th></tr></thead><tbody>${Object.entries(grupos(t, x => x.fecha.slice(0, 7))).map(([m, l]) => h`<tr><td>${MESES[+m.slice(5) - 1]}</td><td>${par(l)}</td><td>${l.length}</td><td>${cumplidos(l)}</td></tr>`)}</tbody></table>`}</section>`;
+    : resumenMeses(t)}</section>`;
 }
 const finTurno = g => g.fin <= g.inicio ? `${mover(g.fecha, 1)}T${g.fin}` : `${g.fecha}T${g.fin}`;
 const horasTurno = g => { const m = t => t.slice(0, 2) * 60 + +t.slice(3), d = m(g.fin) - m(g.inicio); return (d <= 0 ? d + 1440 : d) / 60 };
@@ -334,6 +348,7 @@ function verInformes() {
   const titulo = per.tipo === 'semana' ? `${dm(ini)} al ${dm(ult)} de ${ult.slice(0, 4)}` : mes ? `${MESES[m - 1]} de ${a}` : `Año ${a}`, fin = ult >= hoy();
   let cuerpo = h`<p class="sub" style="margin-top:20px">Preparando el informe…</p>`;
   if (inf?.error) cuerpo = h`<p class="error">${inf.error}</p>`;
+  else if (inf && soloPresion) cuerpo = informeSoloPresion(mes);
   else if (inf) {
     const s = (l, k) => l.reduce((x, y) => x + y[k], 0), por = {}, R = inf.resumen;
     R.forEach(r => { const q = por[r.nombre + '|' + r.dosis] ||= { ...r, dadas: 0, no_dadas: 0, faltan: 0 }; for (const k of ['dadas', 'no_dadas', 'faltan']) q[k] += r[k] });
@@ -346,7 +361,7 @@ function verInformes() {
     ${inf.actividades.some(r => r.titulo !== PRESION) && h`<section><h2>Actividades</h2><table><tbody>${inf.actividades.filter(r => r.titulo !== PRESION).map(r => h`<tr><td>${r.titulo}</td><td>${r.n}</td></tr>`)}</tbody></table></section>`}
     ${mes && inf.detalle && h`<section><h2>Detalle día por día</h2><table class="reg"><thead><tr><th>Día y hora</th><th>Qué</th><th>Quién</th></tr></thead><tbody>${inf.detalle.map(r => h`<tr><td>${+r.fecha.slice(8)} ${MESES[+r.fecha.slice(5, 7) - 1].slice(0, 3)}<br>${hora(r.hora)}</td><td><b>${r.titulo}</b> ${r.dosis}${r.estado !== 'hecha' && h`<br><span class="${r.estado === 'dada' ? '' : 'rojo'}">${NOM[r.estado]}</span>`}${r.nota && h`<br>${r.nota}`}</td><td>${r.responsable}</td></tr>`)}</tbody></table></section>`}`;
   }
-  return h`<h1 class="solo">Medicinas de ${paciente().nombre}</h1><div class="no chips">${[['semana', 'Por semana'], ['mes', 'Por mes'], ['anio', 'Por año']].map(([v, t]) => h`<button data-a="tipo" data-v="${v}" class="${per.tipo === v ? 'si' : ''}" aria-pressed="${per.tipo === v}">${t}</button>`)}</div>
+  return h`<h1 class="solo">${soloPresion ? 'Presión arterial' : 'Medicinas'} de ${paciente().nombre}</h1><div class="no dos informe"><button data-a="cual" data-v="" class="${soloPresion ? '' : 'si'}" aria-pressed="${!soloPresion}">General</button><button data-a="cual" data-v="1" class="${soloPresion ? 'si' : ''}" aria-pressed="${soloPresion}">Solo presión</button></div><div class="no chips">${[['semana', 'Por semana'], ['mes', 'Por mes'], ['anio', 'Por año']].map(([v, t]) => h`<button data-a="tipo" data-v="${v}" class="${per.tipo === v ? 'si' : ''}" aria-pressed="${per.tipo === v}">${t}</button>`)}</div>
   <div class="per"><button class="no" data-a="per" data-n="-1" aria-label="Anterior">‹</button><b>${titulo}</b><button class="no" data-a="per" data-n="1" aria-label="Siguiente" ${fin ? new Html('disabled') : ''}>›</button></div>${cuerpo}
   ${inf && !inf.error && h`<div class="fila no"><button data-a="imprimir">Imprimir o guardar PDF</button><button data-a="excel">Descargar para Excel</button></div>`}`;
 }
@@ -434,6 +449,8 @@ const acciones = {
     const u = D.equipo.find(x => x.id === b.dataset.id) || { nombre: '', cedula: '', activo: true }; ctx = { u };
     hoja('usuario', u.id ? 'Cambiar datos' : 'Registrar enfermera o familiar', h`<label>Nombre<input id="u-nombre" name="nombre" required minlength="2" maxlength="80" value="${u.nombre}"></label><label>Cédula<input id="u-cedula" name="cedula" required inputmode="numeric" maxlength="20" value="${u.cedula}"></label>${u.id && !u.es_admin && activo(u)}${u.id && h`<div class="chips" style="margin-top:14px"><label><input type="checkbox" name="clave_nueva"><span>${u.es_admin ? 'Darle una clave nueva' : 'Cerrar su sesión en todos los celulares'}</span></label></div>`}`);
   },
+  cual(b) { soloPresion = !!b.dataset.v; pintar() },
+  verPresion() { soloPresion = true; vista = 'informes'; per = { tipo: 'semana', f: fecha }; scrollTo(0, 0); cargarInforme() },
   tipo(b) { per = { tipo: b.dataset.v, f: per.f }; cargarInforme() },
   per(b) {
     const [a, m] = per.f.split('-').map(Number), n = +b.dataset.n; let f = per.tipo === 'semana' ? mover(per.f, n * 7) : per.tipo === 'mes' ? iso(new Date(a, m - 1 + n, 1)) : iso(new Date(a + n, m - 1, 1));
@@ -444,8 +461,9 @@ const acciones = {
   async excel() {
     if (MUESTRA) return avisar('En la versión de muestra no se puede descargar. En la app instalada, sí.');
     const d = (await pedirInforme(true)).detalle, c = v => { v = String(v ?? ''); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return `"${v.replace(/"/g, '""')}"` };
-    const t = [['Fecha', 'Hora', 'Hora programada', 'Medicina o actividad', 'Dosis', 'Estado', 'Quién', 'Anotó', 'Nota'], ...d.map(r => [r.fecha, r.estado === 'falta' ? '' : r.hora, r.turno, r.titulo, r.dosis, NOM[r.estado], r.responsable, r.anotado_por, r.nota])].map(f => f.map(c).join(';')).join('\r\n');
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + t], { type: 'text/csv;charset=utf-8' })); a.download = `medicinas-${per.tipo === 'semana' ? 'semana-' + lunes(per.f) : per.f.slice(0, per.tipo === 'mes' ? 7 : 4)}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
+    const t = (soloPresion ? [['Fecha', 'Hora', 'Alta', 'Baja', 'Pulso', 'Quién la tomó', 'Nota'], ...tomasDe(d).map(p => [p.fecha, p.hora, p.alta, p.baja, p.pulso, p.quien, p.nota])]
+      : [['Fecha', 'Hora', 'Hora programada', 'Medicina o actividad', 'Dosis', 'Estado', 'Quién', 'Anotó', 'Nota'], ...d.map(r => [r.fecha, r.estado === 'falta' ? '' : r.hora, r.turno, r.titulo, r.dosis, NOM[r.estado], r.responsable, r.anotado_por, r.nota])]).map(f => f.map(c).join(';')).join('\r\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + t], { type: 'text/csv;charset=utf-8' })); a.download = `${soloPresion ? 'presion' : 'medicinas'}-${per.tipo === 'semana' ? 'semana-' + lunes(per.f) : per.f.slice(0, per.tipo === 'mes' ? 7 : 4)}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
   },
   async instalar() { const i = instalador; if (!i) return; i.prompt(); if ((await i.userChoice).outcome === 'accepted') { instalador = null; avisar('Listo. Ábrala desde el icono Medicinas') } },
   async compartir() { const t = 'Control de medicinas. Abra este enlace e instale la aplicación: ' + enlace(); try { if (navigator.share) return await navigator.share({ text: t }); await navigator.clipboard.writeText(t); avisar('Enlace copiado') } catch (e) { if (e.name !== 'AbortError') hoja('', 'Enlace de la aplicación', h`<p style="overflow-wrap:anywhere">${enlace()}</p>`, '') } },
