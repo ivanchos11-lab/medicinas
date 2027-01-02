@@ -64,6 +64,7 @@ dialog::backdrop{background:#0a1230a6}dialog form{padding:22px 18px calc(18px + 
 .turno{display:block;width:100%;text-align:start;background:var(--cielo);border-radius:10px;padding:10px 12px;font-weight:400}.hoy .turno{background:var(--bg)}.turno+.turno{margin-top:6px}.turno span{display:block;font-size:15px;color:var(--sub)}.turno.mio{outline:2px solid var(--accion)}.lectura{font-size:24px}td .lectura{font-size:19px}.cifras.pr b{font-size:clamp(20px,6.4vw,30px)}.cifras.pr div{padding-inline:4px;font-size:15px}.informe{margin-bottom:12px}.informe button{padding-inline:8px}section>h2+p+p{margin-top:4px}.clave{font-size:44px;font-weight:700;letter-spacing:.08em;text-align:center;background:var(--cielo);border-radius:14px;padding:14px;margin:14px 0}
 .cifras{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--cielo);border-radius:18px;margin-top:14px}.cifras div{padding:14px 10px;text-align:center}.cifras b{display:block;font-size:34px;line-height:1.1}
 .cifras.bb{grid-template-columns:repeat(2,minmax(0,1fr))}.cifras.bb b{font-size:clamp(20px,6.4vw,26px)}.cifras.bb div{padding:12px 8px}.anotar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}.anotar button{min-height:56px;padding-inline:8px}
+.anotar button:last-child:nth-child(odd){grid-column:1/-1}
 .personas{display:flex;gap:8px}.personas button{flex:1 1 0;min-height:52px;padding:6px 10px;background:#ffffff26;color:#fff;font-size:18px;overflow-wrap:anywhere}.personas button[aria-pressed=true]{background:#fff;color:#111a38}.para{background:var(--cielo);border-radius:10px;padding:8px 12px;margin-top:10px}
 .barras{margin-top:12px}.barras div{display:grid;grid-template-columns:44px minmax(0,1fr) 84px;gap:8px;align-items:center;min-height:30px;font-size:15px}.barras i{display:flex;height:18px;background:var(--cielo);border-radius:4px;overflow:hidden}.barras u{background:var(--accion)}.barras s{background:var(--alerta)}.barras em{font-style:normal;text-align:end}
 table{width:100%;border-collapse:collapse;margin-top:10px;font-size:15px}th,td{padding:9px 4px;border-bottom:1px solid var(--linea);text-align:end;vertical-align:top}th:first-child,td:first-child{text-align:start;overflow-wrap:anywhere}
@@ -121,7 +122,7 @@ const tomasDe = l => l.map(leerPresion).filter(Boolean).sort((a, b) => a.fecha +
 const esBebe = () => paciente()?.tipo === 'bebe', decimal = n => String(n).replace('.', ',');
 const aNumero = t => { const n = Number(String(t ?? '').trim().replace(',', '.')); return String(t ?? '').trim() && Number.isFinite(n) ? n : null };
 const duracion = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`;
-const DE_BEBE = [['leche', 'Leche'], ['comida', 'Comida'], ['panal', 'Pañal'], ['sueno', 'Sueño'], ['temperatura', 'Temperatura'], ['peso', 'Peso y talla'], ['vacuna', 'Vacuna'], ['otra', 'Otra cosa']];
+const DE_BEBE = [['leche', 'Leche'], ['comida', 'Comida'], ['panal', 'Pañal'], ['sueno', 'Sueño'], ['vitamina', 'Vitaminas'], ['temperatura', 'Temperatura'], ['peso', 'Peso y talla'], ['vacuna', 'Vacuna'], ['otra', 'Otra cosa']];
 const OTRAS_BEBE = ['Baño', 'Juego', 'Paseo o sol', 'Visita médica', 'Novedad', 'Otra'];
 function totalesBebe(l) {
   const t = { ml: 0, pecho: 0, leches: 0, comidas: 0, panales: 0, sueno: 0, suenos: 0, ultima: null };
@@ -366,9 +367,11 @@ function informeBebe(mes) {
   const filas = mes ? T.map(([f, t]) => [`${DIAS[new Date(f + 'T12:00').getDay()]} ${dm(f)}`, t.leches ? textoLeche(t) : '–', t.comidas || '–', t.panales || '–', t.suenos ? duracion(t.sueno) : '–'])
     : Object.entries(grupos(T, x => x[0].slice(0, 7))).map(([m, x]) => [MESES[+m.slice(5) - 1], ml(pr(x, 'ml')), n(pr(x, 'comidas')), n(pr(x, 'panales')), du(pr(x, 'sueno'))]);
   const de = (k, t) => { const x = l.filter(r => r.titulo === k); return x.length > 0 && h`<section><h2>${t}</h2><table class="reg"><tbody>${x.map(r => h`<tr><td>${dm(r.fecha)}, ${hora(r.hora)}</td><td>${r.nota}</td></tr>`)}</tbody></table></section>` };
+  const vit = Object.values(grupos(l.filter(r => r.titulo === 'Vitaminas'), r => r.nota.split(':')[0].toLowerCase()));
   return h`<div class="cifras bb"><div><b>${ml(pr(T, 'ml'))}</b>de leche al día</div><div><b>${n(pr(T, 'comidas'))}</b>comidas al día</div><div><b>${n(pr(T, 'panales'))}</b>pañales al día</div><div><b>${du(pr(T, 'sueno'))}</b>de sueño al día</div></div>
   <p class="sub" style="margin-top:10px">Promedios de los días en que se anotó cada cosa. La leche de pecho se cuenta en tomas, no en onzas.</p>
   <section style="margin-top:24px"><h2>${mes ? 'Cada día' : 'Promedio diario de cada mes'}</h2><table class="reg"><thead><tr><th>${mes ? 'Día' : 'Mes'}</th><th>Leche</th><th>Comidas</th><th>Pañales</th><th>Sueño</th></tr></thead><tbody>${filas.map(f => h`<tr>${f.map(c => h`<td>${c}</td>`)}</tr>`)}</tbody></table></section>
+  ${vit.length > 0 && h`<section><h2>Vitaminas</h2><table><thead><tr><th>Vitamina</th><th>Veces</th><th>Días</th></tr></thead><tbody>${vit.map(x => h`<tr><td>${x[0].nota.split(':')[0]}</td><td>${x.length}</td><td>${new Set(x.map(r => r.fecha)).size}</td></tr>`)}</tbody></table></section>`}
   ${de('Peso y talla', 'Peso y talla')}${de('Vacuna', 'Vacunas')}${de('Temperatura', 'Temperatura')}`;
 }
 function verPresion(enCola) {
@@ -514,6 +517,8 @@ const acciones = {
       sueno: () => h`<p class="sub">Anótelo cuando se despierte. Cuenta para el día en que despertó.</p><div class="dos"><label>Se durmió<input type="time" id="b-desde" name="desde" required></label><label>Se despertó<input type="time" id="c-hora" name="hora" required value="${ahora}"></label></div>`,
       temperatura: () => h`${num('grados', 'Temperatura en °C', 'Por ejemplo: 36,8', true)}${campoHora(ahora)}`,
       peso: () => h`<div class="dos">${num('kilos', 'Peso en kilos', 'Por ejemplo: 8,4')}${num('talla', 'Talla en cm', 'Por ejemplo: 70')}</div>${campoHora(ahora)}`,
+      vitamina: () => { const ya = [...D.registros.filter(r => !r.anulado), ...cola().filter(x => !x._error && x.fecha === fecha && x.paciente_id === D.paciente_id)].filter(r => r.titulo === 'Vitaminas');
+        return h`${ya.length > 0 && h`<p class="pend" style="margin:12px 0 0"><b>Ya se anotó ${fecha === hoy() ? 'hoy' : 'ese día'}:</b> ${ya.map((r, i) => `${i ? '; ' : ''}${r.nota.split('. ')[0]}, a las ${hora(r.hora)}`)}</p>`}<label>Cuál vitamina<input id="b-que" name="que" required maxlength="80" placeholder="Nombre, como está en el frasco"></label><label>Cuánto se le dio<input id="b-dosis" name="dosis" required maxlength="60" placeholder="Por ejemplo: gotas o ml"></label>${campoHora(ahora)}`; },
       vacuna: () => h`<label>Qué vacuna<input id="b-que" name="que" required maxlength="150" placeholder="Nombre y dosis, como está en el carné"></label>${campoHora(ahora)}`,
       otra: () => h`${op('otra', OTRAS_BEBE, OTRAS_BEBE[0])}${campoHora(ahora)}`
     }[k]();
@@ -626,6 +631,7 @@ const formularios = {
       if (!v('kilos') && !v('talla')) throw new Error('Escriba el peso o la talla.');
       n = [v('kilos') && `${decimal(entre(v('kilos'), 1, 40, 'Revise el peso, en kilos.'))} kg`, v('talla') && `${decimal(entre(v('talla'), 30, 140, 'Revise la talla, en centímetros.'))} cm`].filter(Boolean).join(', ');
     }
+    else if (k === 'vitamina') n = `${v('que').replace(/:|\.(?= |$)/g, ' ').replace(/ +/g, ' ').trim()}: ${v('dosis').replace(/\.$/, '')}`;
     else if (k === 'vacuna') n = v('que');
     else { t = v('otra'); n = ''; if (/Novedad|Otra/.test(t) && !v('nota')) throw new Error('Escriba qué pasó en la nota.') }
     await registrar({ tipo: 'actividad', titulo: t, hora: hr, responsable_id: f.get('responsable_id'), nota: [n, v('nota')].filter(Boolean).join('. ') });
