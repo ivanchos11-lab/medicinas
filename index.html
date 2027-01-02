@@ -75,7 +75,8 @@ table{width:100%;border-collapse:collapse;margin-top:10px;font-size:15px}th,td{p
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 
 summary{min-height:48px;display:flex;align-items:center;font-weight:700;color:var(--accion);cursor:pointer}
-.saldo{background:var(--cielo);border-radius:14px;padding:14px;font-size:20px}.total{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-top:14px;font-size:20px}.total b{font-size:26px}dialog td:last-child{white-space:nowrap}</style>
+.saldo{background:var(--cielo);border-radius:14px;padding:14px;font-size:20px}.total{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-top:14px;font-size:20px}.total b{font-size:26px}dialog td:last-child{white-space:nowrap}
+#firma{display:block;width:100%;margin-top:14px;background:#fff;border:2px dashed var(--linea);border-radius:12px;touch-action:none;cursor:crosshair}</style>
 </head>
 <body>
 <div id="app"><p class="cargando">Abriendo…</p></div>
@@ -149,7 +150,7 @@ async function api(f, a = {}, conToken = true) {
   if (conToken) a = { p_token: token, ...a };
   if (MUESTRA) return muestra(f, a);
   const r = PWA ? await llamar(f, a) : JSON.parse(await new Promise((ok, mal) => {
-    const t = setTimeout(() => mal(new SinSenal()), f === 'guardar_foto' ? 90000 : 40000), fin = f => v => { clearTimeout(t); f(v) };
+    const t = setTimeout(() => mal(new SinSenal()), /^guardar_(foto|soporte)$/.test(f) ? 90000 : 40000), fin = f => v => { clearTimeout(t); f(v) };
     google.script.run.withSuccessHandler(fin(ok)).withFailureHandler(fin(() => mal(new SinSenal()))).api(f, JSON.stringify(a));
   }));
   if (r.error === 'SESION') { if (token) cerrar(); throw new Error('Vuelva a entrar con su cédula y su clave.') }
@@ -169,7 +170,7 @@ const enlace = () => `${location.origin}${location.pathname}${FIJO ? '' : '#s=' 
 async function llamar(f, a) {
   let r, t;
   /* Texto simple: así el navegador no hace una consulta previa que Apps Script no sabe responder. */
-  try { r = await fetch('https:' + '/' + `/script.google.com/macros/s/${servidor}/exec`, { method: 'POST', headers: { 'content-type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ f, a }), credentials: 'omit', signal: AbortSignal.timeout(f === 'guardar_foto' ? 90000 : 40000) }); t = await r.text() }
+  try { r = await fetch('https:' + '/' + `/script.google.com/macros/s/${servidor}/exec`, { method: 'POST', headers: { 'content-type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ f, a }), credentials: 'omit', signal: AbortSignal.timeout(/^guardar_(foto|soporte)$/.test(f) ? 90000 : 40000) }); t = await r.text() }
   catch { throw new SinSenal() }
   if (r.status >= 500) throw new SinSenal();
   try { return JSON.parse(t) } catch { throw new Error('La dirección de la aplicación no responde como se esperaba. Avise al administrador.') }
@@ -695,8 +696,9 @@ let nom = null, deQuien = null, mesPago = hoy().slice(0, 7);
 const pesos = n => `${n < 0 ? '-' : ''}$${String(Math.abs(Math.round(n))).replace(/\B(?=(\d{3})+$)/g, '.')}`;
 const aPesos = t => { const d = String(t ?? '').trim().replace(/^\$\s*/, ''); if (!d) return 0; if (!/^\d+([.\s]\d{3})*$/.test(d)) throw new Error('Escriba el valor solo con números, sin centavos. Por ejemplo: 100.000'); return +d.replace(/\D/g, '') };
 const fechaCorta = f => `${DIAS[new Date(f + 'T12:00').getDay()]} ${+f.slice(8)} ${MESES[+f.slice(5, 7) - 1].slice(0, 3)}`, fechaPdf = f => `${+f.slice(8)} de ${MESES[+f.slice(5, 7) - 1]} de ${f.slice(0, 4)}`;
-const TIPOS = { cuenta: 'Cuenta de días y pagos', prima: 'Prima de servicios', cierre: 'Cesantías e intereses', vacaciones: 'Vacaciones', retiro: 'Liquidación por retiro' };
+const TIPOS = { cuenta: 'Cuenta de días y pagos', prima: 'Prima de servicios', cierre: 'Cesantías e intereses', vacaciones: 'Vacaciones', retiro: 'Liquidación por retiro', recibo: 'Recibo de pago' };
 const CONCEPTOS = ['Días trabajados', 'Anticipo', 'Prima', 'Intereses de cesantías', 'Cesantías al fondo', 'Vacaciones', 'Liquidación'], FORMAS = ['Efectivo', 'Nequi', 'Daviplata', 'Transferencia', 'Otra'];
+const estadoFirma = x => x.firma ? 'Firmado.' : x.aceptacion ? 'Aceptado por WhatsApp.' : 'Falta la firma.';
 const nombreDe = id => D.equipo.find(u => u.id === id)?.nombre || 'Persona eliminada', deEl = (l, id) => l.filter(x => x.quien_id === id);
 const tarifaDe = (id, f = hoy()) => deEl(nom.tarifas, id).filter(t => t.desde <= f).reduce((a, t) => a && a.desde > t.desde ? a : t, null);
 const saldoDe = id => deEl(nom.dias, id).filter(d => d.fecha <= hoy()).reduce((a, d) => a + d.cantidad * (d.valor + d.auxilio), 0) + deEl(nom.liquidaciones, id).filter(l => l.tipo !== 'cuenta').reduce((a, l) => a + l.valor, 0) - deEl(nom.pagos, id).reduce((a, p) => a + p.valor, 0);
@@ -728,12 +730,12 @@ function verPagos() {
   <section><div class="per"><button data-a="mesPago" data-n="-1" aria-label="Mes anterior">‹</button><b>${MESES[+mesPago.slice(5) - 1]} de ${mesPago.slice(0, 4)}</b><button data-a="mesPago" data-n="1" aria-label="Mes siguiente">›</button></div>
   <h2 style="margin-top:16px">${n === 1 ? '1 día trabajado' : `${numero(n)} días trabajados`}${total > 0 && `, ${pesos(total)}`}</h2>
   <ul class="lista">${dm.map(d => h`<li><div><h3>${fechaCorta(d.fecha)}</h3><p class="sub">${d.cantidad ? pesos(d.cantidad * (d.valor + d.auxilio)) : 'No trabajó'}${d.cantidad && d.cantidad !== 1 ? `, ${numero(d.cantidad)} días` : ''}${d.nota && `. ${d.nota}`}</p></div>${d.usado ? h`<span class="sub">Liquidado</span>` : h`<button class="txt" data-a="quitarPago" data-que="dia" data-id="${d.id}">Quitar</button>`}</li>`)}</ul>
-  <h2 style="margin-top:20px">Pagos hechos</h2>${pm.length ? h`<ul class="lista">${pm.map(p => h`<li><div><h3>${pesos(p.valor)}</h3><p class="sub">${fechaCorta(p.fecha)}. ${p.concepto}, ${p.forma}.${p.nota && ` ${p.nota}`}</p></div><button class="txt" data-a="quitarPago" data-que="pago" data-id="${p.id}">Quitar</button></li>`)}</ul>` : h`<p class="sub">Ninguno en este mes.</p>`}</section>
-  ${ld.length > 0 && h`<section><h2>Aprobadas</h2><ul class="lista">${ld.map(l => h`<li><div><h3>${TIPOS[l.tipo]}</h3><p class="sub">Hasta el ${fechaPdf(l.hasta)}. ${pesos(l.datos.total)}.<br>Visto bueno de ${l.por}. ${l.enviada ? 'Enviada.' : 'Sin enviar.'}</p></div><button data-a="verLiquidacion" data-id="${l.id}">Ver</button></li>`)}</ul></section>`}`}`;
+  <h2 style="margin-top:20px">Pagos hechos</h2>${pm.length ? h`<ul class="lista">${pm.map(p => h`<li><div><h3>${pesos(p.valor)}</h3><p class="sub">${fechaCorta(p.fecha)}. ${p.concepto}, ${p.forma}.${p.nota && ` ${p.nota}`}<br>${estadoFirma(p)}</p></div><button data-a="verPago" data-id="${p.id}">Ver</button></li>`)}</ul>` : h`<p class="sub">Ninguno en este mes.</p>`}</section>
+  ${ld.length > 0 && h`<section><h2>Aprobadas</h2><ul class="lista">${ld.map(l => h`<li><div><h3>${TIPOS[l.tipo]}</h3><p class="sub">Hasta el ${fechaPdf(l.hasta)}. ${pesos(l.datos.total)}.<br>Visto bueno de ${l.por}. ${l.enviada ? 'Enviada.' : 'Sin enviar.'} ${estadoFirma(l)}</p></div><button data-a="verLiquidacion" data-id="${l.id}">Ver</button></li>`)}</ul></section>`}`}`;
 }
 const otrosSaldos = c => c.total - c.ganado - c.auxilio + c.pagos.reduce((a, p) => a + p.valor, 0);
-const resumenLiq = c => h`<p><b>${c.nombre}</b>, cédula ${c.cedula}</p><p class="sub">${c.tipo === 'cuenta' ? `Del ${fechaPdf(c.desde)} al ${fechaPdf(c.hasta)}` : `Hasta el ${fechaPdf(c.hasta)}`}. ${numero(c.dias)} ${c.dias === 1 ? 'día' : 'días'}.</p>
-  ${c.tipo === 'cuenta' ? h`<table><tbody><tr><td>Días trabajados</td><td>${pesos(c.ganado)}</td></tr>${c.auxilio > 0 && h`<tr><td>Auxilio de transporte</td><td>${pesos(c.auxilio)}</td></tr>`}<tr><td>Pagos hechos en estas fechas</td><td>${pesos(-c.pagos.reduce((a, p) => a + p.valor, 0))}</td></tr>${otrosSaldos(c) !== 0 && h`<tr><td>Saldo anterior y prestaciones aprobadas</td><td>${pesos(otrosSaldos(c))}</td></tr>`}</tbody></table>`
+const resumenLiq = c => h`<p><b>${c.nombre}</b>, cédula ${c.cedula}</p><p class="sub">${c.tipo === 'recibo' ? `Pagado el ${fechaPdf(c.hasta)}.` : `${c.tipo === 'cuenta' ? `Del ${fechaPdf(c.desde)} al ${fechaPdf(c.hasta)}` : `Hasta el ${fechaPdf(c.hasta)}`}. ${numero(c.dias)} ${c.dias === 1 ? 'día' : 'días'}.`}</p>
+  ${c.tipo === 'recibo' ? h`<p style="margin-top:10px">${c.concepto}, ${c.forma}.${c.nota && ` ${c.nota}`}</p>` : c.tipo === 'cuenta' ? h`<table><tbody><tr><td>Días trabajados</td><td>${pesos(c.ganado)}</td></tr>${c.auxilio > 0 && h`<tr><td>Auxilio de transporte</td><td>${pesos(c.auxilio)}</td></tr>`}<tr><td>Pagos hechos en estas fechas</td><td>${pesos(-c.pagos.reduce((a, p) => a + p.valor, 0))}</td></tr>${otrosSaldos(c) !== 0 && h`<tr><td>Saldo anterior y prestaciones aprobadas</td><td>${pesos(otrosSaldos(c))}</td></tr>`}</tbody></table>`
     : h`<table><tbody>${c.lineas.map(l => h`<tr><td><b>${l.titulo}</b><br><span class="sub">${l.detalle}</span></td><td>${pesos(l.valor)}</td></tr>`)}</tbody></table>`}
   <p class="total"><span>${c.tipo === 'cuenta' ? 'Saldo a la fecha' : 'Total'}</span><b>${pesos(c.total)}</b></p>`;
 const NOTAS = { prima: 'Se paga a más tardar el 30 de junio y el 20 de diciembre.', cierre: 'Los intereses se le pagan a ella en enero. Las cesantías se consignan en su fondo antes del 15 de febrero.', vacaciones: 'Para cuando descanse. En dinero, mientras siga trabajando, máximo la mitad y si ella lo pide por escrito.', retiro: 'Solo si deja de trabajar con ustedes. Suma todo lo pendiente.', cuenta: 'Resumen de lo trabajado y lo pagado, sin prestaciones.' };
@@ -741,7 +743,10 @@ const finDe = t => { const a = +hoy().slice(0, 4), m = hoy().slice(5); return t 
 const masLejos = f => f > mover(hoy(), 15) ? hoy() : f;
 
 /* PDF hecho en el celular: una página carta tras otra con la letra Helvetica, que todo lector ya trae. */
-function hacerPdf(c) {
+const cuandoFue = t => { const d = new Date(t); return `${fechaPdf(iso(d))}, ${hora(hhmm(d))}` };
+const medir = b => new Promise((ok, mal) => { const i = new Image(); i.onload = () => ok({ b, w: i.naturalWidth, h: i.naturalHeight }); i.onerror = () => mal(new Error('No se pudo abrir una imagen guardada.')); i.src = JPG + b });
+async function hacerPdf(c, sop = {}) {
+  const fotos = []; for (const k of ['firma', 'aceptacion', 'comprobante']) if (sop[k]) { const m = await medir(sop[k].foto); fotos.push(m); sop[k].n = fotos.length; sop[k].m = m }
   const pag = []; let y = 0, s; const lienzo = document.createElement('canvas').getContext('2d'), ancho = (t, z, b) => { lienzo.font = `${b ? 'bold ' : ''}${z}px Helvetica, Arial, sans-serif`; return lienzo.measureText(t).width };
   const esc1 = t => String(t).replace(/[–—]/g, '-').replace(/[“”]/g, '"').replace(/\s/g, ' ').replace(/[^\x20-\x7e\xa1-\xff]/g, '?').replace(/[\\()]/g, '\\$&');
   const nueva = () => { s = []; pag.push(s); y = 730 }; nueva(); const baja = n => { y -= n; if (y < 70) nueva() };
@@ -749,7 +754,7 @@ function hacerPdf(c) {
   const parrafo = (t, x, a, z = 11, b = false) => { let l = ''; for (const p of String(t).split(/\s+/)) { if (l && ancho(l + ' ' + p, z, b) > a) { pone(l, x, z, b); baja(z * 1.35); l = p } else l = l ? l + ' ' + p : p } pone(l, x, z, b) };
   const raya = () => s.push(`0.75 w 0.7 G 56 ${(y - 6).toFixed(1)} m 556 ${(y - 6).toFixed(1)} l S`), fila = (t, v, b) => { baja(20); const y0 = y; pone(v, 556, 11, b, true); y = y0; parrafo(t, 56, 380, 11, b) };
   parrafo(TIPOS[c.tipo], 56, 500, 20, true); baja(26); parrafo(`${c.nombre}, cédula ${c.cedula}`, 56, 500, 12, true); baja(17);
-  parrafo(c.tipo === 'cuenta' ? `Del ${fechaPdf(c.desde)} al ${fechaPdf(c.hasta)}` : `Con los días trabajados hasta el ${fechaPdf(c.hasta)}`, 56, 500); baja(28);
+  parrafo(c.tipo === 'recibo' ? `Pagado el ${fechaPdf(c.hasta)}` : c.tipo === 'cuenta' ? `Del ${fechaPdf(c.desde)} al ${fechaPdf(c.hasta)}` : `Con los días trabajados hasta el ${fechaPdf(c.hasta)}`, 56, 500); baja(28);
   if (c.meses.length) {
     pone('Días trabajados', 56, 13, true); baja(18); ['Mes', 'Días', 'Ganado', 'Auxilio', 'Total'].forEach((t, i) => i ? pone(t, [0, 250, 350, 450, 556][i], 10, true, true) : pone(t, 56, 10, true)); raya();
     for (const m of [...c.meses, { total: 1, dias: c.dias, ganado: c.ganado, auxilio: c.auxilio }]) { baja(19); pone(m.total ? 'Total' : `${MESES[+m.mes.slice(5) - 1]} de ${m.mes.slice(0, 4)}`, 56, 10, !!m.total); [numero(m.dias), pesos(m.ganado), pesos(m.auxilio), pesos(m.ganado + m.auxilio)].forEach((t, i) => pone(t, [250, 350, 450, 556][i], 10, !!m.total, true)) }
@@ -758,11 +763,16 @@ function hacerPdf(c) {
   if (c.lineas.length) { pone('Cálculo', 56, 13, true); for (const l of c.lineas) { fila(l.titulo, pesos(l.valor), true); baja(14); parrafo(l.detalle, 56, 380, 9.5) } baja(12) }
   if (c.tipo === 'cuenta' && c.pagos.length) { pone('Pagos hechos', 56, 13, true); for (const p of c.pagos) fila(`${fechaPdf(p.fecha)}, ${p.concepto}, ${p.forma}`, pesos(-p.valor)); baja(12) }
   if (c.tipo === 'cuenta' && otrosSaldos(c)) { fila('Saldo anterior y prestaciones aprobadas', pesos(otrosSaldos(c))); baja(12) }
+  if (c.tipo === 'recibo') { fila('Qué se pagó', c.concepto); fila('Cómo se pagó', c.forma); if (c.nota) { baja(20); parrafo(`Nota: ${c.nota}`, 56, 500) } baja(12) }
   raya(); baja(12); baja(16); pone(c.tipo === 'cuenta' ? 'Saldo a la fecha' : 'Total', 56, 14, true); pone(pesos(c.total), 556, 14, true, true); baja(34);
-  parrafo(`Visto bueno de ${c.aprobada_por}, el ${fechaPdf(c.aprobada_en)}.`, 56, 500, 10); baja(15); if (c.tipo === 'cierre') { parrafo('Las cesantías se consignan en el fondo de cesantías; los intereses se pagan directamente a la trabajadora.', 56, 500, 10); baja(15) }
-  if (y < 150) nueva(); baja(56); s.push(`0.75 w 0 G 56 ${y} m 276 ${y} l S`); baja(14); pone('Recibí conforme', 56, 10); baja(14); pone(`${c.nombre}, cédula ${c.cedula}`, 56, 10);
+  parrafo(c.tipo === 'recibo' ? `Pago anotado por ${c.por}.` : `Visto bueno de ${c.aprobada_por}, el ${fechaPdf(c.aprobada_en)}.`, 56, 500, 10); baja(15); if (c.tipo === 'cierre') { parrafo('Las cesantías se consignan en el fondo de cesantías; los intereses se pagan directamente a la trabajadora.', 56, 500, 10); baja(15) }
+  const imagen = (k, x, w, al) => { const { m, n } = sop[k], e = Math.min(w / m.w, al / m.h); s.push(`q ${(m.w * e).toFixed(1)} 0 0 ${(m.h * e).toFixed(1)} ${x} ${(y - m.h * e).toFixed(1)} cm /Im${n} Do Q`); y -= m.h * e };
+  if (y < 230) nueva(); if (sop.firma) { parrafo(sop.firma.texto, 56, 500); baja(14); imagen('firma', 56, 220, 80) } else baja(56);
+  s.push(`0.75 w 0 G 56 ${y.toFixed(1)} m 276 ${y.toFixed(1)} l S`); baja(14); pone(`${c.nombre}, cédula ${c.cedula}`, 56, 10); baja(14); pone(sop.firma ? `Firmado el ${cuandoFue(sop.firma.en)}, en el celular de ${sop.firma.por}` : 'Recibí conforme', 56, 10);
+  for (const [k, t] of [['aceptacion', 'Aceptación por WhatsApp'], ['comprobante', 'Comprobante de la transferencia']]) if (sop[k]) { nueva(); pone(t, 56, 14, true); baja(16); pone(`Adjuntado por ${sop[k].por} el ${cuandoFue(sop[k].en)}`, 56, 10); baja(16); imagen(k, 56, 500, 600) }
   const ob = ['<</Type/Catalog/Pages 2 0 R>>', `<</Type/Pages/Count ${pag.length}/Kids[${pag.map((_, i) => `${5 + i * 2} 0 R`).join(' ')}]>>`, ...['Helvetica', 'Helvetica-Bold'].map(f => `<</Type/Font/Subtype/Type1/BaseFont/${f}/Encoding/WinAnsiEncoding>>`)];
-  pag.forEach((l, i) => { const t = l.join('\n'); ob.push(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F1 3 0 R/F2 4 0 R>>>>/Contents ${6 + i * 2} 0 R>>`, `<</Length ${t.length}>>stream\n${t}\nendstream`) });
+  pag.forEach((l, i) => { const t = l.join('\n'); ob.push(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F1 3 0 R/F2 4 0 R>>${fotos.length ? `/XObject<<${fotos.map((_, i) => `/Im${i + 1} ${5 + pag.length * 2 + i} 0 R`).join(' ')}>>` : ''}>>/Contents ${6 + i * 2} 0 R>>`, `<</Length ${t.length}>>stream\n${t}\nendstream`) });
+  for (const f of fotos) { const t = atob(f.b); ob.push(`<</Type/XObject/Subtype/Image/Width ${f.w}/Height ${f.h}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${t.length}>>stream\n${t}\nendstream`) }
   let o = '%PDF-1.4\n'; const pos = ob.map((x, i) => { const p = o.length; o += `${i + 1} 0 obj\n${x}\nendobj\n`; return p }), fin = o.length;
   o += `xref\n0 ${ob.length + 1}\n0000000000 65535 f \n${pos.map(p => String(p).padStart(10, '0') + ' 00000 n \n').join('')}trailer<</Size ${ob.length + 1}/Root 1 0 R>>\nstartxref\n${fin}\n%%EOF`;
   return new File([Uint8Array.from(o, x => x.charCodeAt(0))], `${TIPOS[c.tipo]} ${c.nombre} ${c.hasta}.pdf`.normalize('NFD').replace(/[^\w .-]/g, ''), { type: 'application/pdf' });
@@ -797,32 +807,57 @@ Object.assign(acciones, {
     <div id="g-de" ${l[0] === 'cuenta' ? '' : new Html('hidden')}><label>Desde<input type="date" id="g-desde" name="desde" value="${hoy().slice(0, 7)}-01"></label></div><label>Con los días hasta<input type="date" id="g-hasta" name="hasta" required max="${mover(hoy(), 15)}" value="${masLejos(finDe(l[0]))}"></label>`, 'Calcular');
   },
   async aprobar(b) { b.disabled = true; const c = ctx.c, id = await api('aprobar', { p: ctx.p, p_total: c.total, p_valor: c.valor }); await cargarPagos(); abrirLiq(id) },
-  verLiquidacion: b => abrirLiq(b.dataset.id),
-  async enviarPdf(b) {
-    const f = hacerPdf(ctx.l.datos), id = ctx.l.id;
-    if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }) } catch (e) { if (e.name === 'AbortError') return; throw new Error('No se pudo abrir el menú de compartir. Use Descargar PDF.') } await api('marcar_enviada', { p_id: id }); HOJA.close(); await cargarPagos(); avisar('Quedó marcada como enviada') }
+  verLiquidacion: b => abrirLiq(b.dataset.id), verPago: b => abrirPago(b.dataset.id),
+  async enviarPdf() {
+    const { pdf: f, que, x } = ctx; if (!f) return avisar('Preparando el PDF. Toque otra vez');
+    if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }) } catch (e) { if (e.name === 'AbortError') return; throw new Error('No se pudo abrir el menú de compartir. Use Descargar PDF.') } if (que === 'liquidacion') { await api('marcar_enviada', { p_id: x.id }); HOJA.close(); await cargarPagos(); avisar('Quedó marcada como enviada') } }
     else { bajarPdf(f); avisar('Se descargó el PDF. Adjúntelo en WhatsApp') }
   },
-  descargarPdf() { bajarPdf(hacerPdf(ctx.l.datos)); avisar('PDF descargado') },
-  async anularLiq(b) { if (!b.dataset.seguro) { b.dataset.seguro = 1; b.textContent = 'Toque otra vez para anular'; return } b.disabled = true; await api('anular_liquidacion', { p_id: ctx.l.id }); HOJA.close(); await cargarPagos(); avisar('Anulada. Los días quedan libres para volver a liquidar') }
+  descargarPdf() { if (!ctx.pdf) return avisar('Preparando el PDF. Toque otra vez'); bajarPdf(ctx.pdf); avisar('PDF descargado') },
+  firmar() {
+    const { que, x, c } = ctx, texto = `Yo, ${c.nombre}, con cédula ${c.cedula}, ${que === 'pago' ? `recibí ${pesos(c.total)} por ${c.concepto.toLowerCase()}, pagados el ${fechaPdf(c.hasta)} (${c.forma}).` : `revisé y acepto este documento: ${TIPOS[c.tipo].toLowerCase()}, con los días hasta el ${fechaPdf(c.hasta)}, por ${pesos(c.total)}.`}`; ctx = { que, x, c, texto, largo: 0 };
+    hoja('', 'Firma', h`<p>Pásele el celular a ${c.nombre} para que lea y firme con el dedo.</p><p class="para">${texto}</p><canvas id="firma" width="660" height="240" aria-label="Espacio para firmar"></canvas>`, '', h`<button type="button" class="si" data-a="guardarFirma">Guardar firma</button><button type="button" data-a="borrarFirma">Borrar</button>`);
+    const l = document.getElementById('firma'), g = l.getContext('2d'), k = ctx; acciones.borrarFirma(); let p = null; const en = e => { const r = l.getBoundingClientRect(); return [(e.clientX - r.left) * l.width / r.width, (e.clientY - r.top) * l.height / r.height] };
+    l.onpointerdown = e => { l.setPointerCapture(e.pointerId); p = en(e) }; l.onpointerup = l.onpointercancel = () => { p = null };
+    l.onpointermove = e => { if (!p) return; const q = en(e); g.beginPath(); g.moveTo(...p); g.lineTo(...q); g.stroke(); k.largo += Math.hypot(q[0] - p[0], q[1] - p[1]); p = q };
+  },
+  borrarFirma() { const l = document.getElementById('firma'), g = l.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, l.width, l.height); g.strokeStyle = '#111a38'; g.lineWidth = 5; g.lineCap = 'round'; ctx.largo = 0 },
+  async guardarFirma(b) { if (ctx.largo < 150) throw new Error('Falta la firma.'); b.disabled = true; await subirSoporte('firma', document.getElementById('firma').toDataURL('image/jpeg', .85).slice(JPG.length), ctx.texto) },
+  anularDoc() { const { que, x } = ctx; if (x.firma || x.aceptacion) hoja('anularDoc', que === 'pago' ? 'Anular el pago' : 'Anular la liquidación', h`<p>Ya está firmado o aceptado. Al anularlo deja de contar, pero queda guardado en la hoja con el motivo.</p><label>Por qué lo anula<input id="g-motivo" name="motivo" required minlength="5" maxlength="200"></label>`, 'Anular'); else hoja('anularDoc', que === 'pago' ? '¿Anular el pago?' : '¿Anular la liquidación?', h`<p>${que === 'pago' ? 'Deja de descontarse del saldo.' : 'Sus días quedan libres para volver a liquidar.'}</p>`, 'Anular') }
 });
 const bajarPdf = f => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4) };
 const camposDia = t => h`<label>Cuánto trabajó<select id="g-cant" name="cantidad"><option value="1">1 día</option><option value="0.5">Medio día</option><option value="1.5">Día y medio</option><option value="2">2 días</option></select></label><label>Valor por día<input id="g-valor" name="valor" inputmode="numeric" required value="${t ? pesos(t.valor).slice(1) : ''}"></label><p class="sub">Cámbielo si ese día vale más, por ejemplo por noche, domingo o festivo.</p><label>Nota <small>(opcional)</small><input name="nota" maxlength="200"></label>`;
-function abrirLiq(id) {
-  const l = nom.liquidaciones?.find(x => x.id === id); if (!l) return HOJA.close(); ctx = { l };
-  hoja('', TIPOS[l.tipo], h`${resumenLiq(l.datos)}<p class="sub" style="margin-top:10px">Visto bueno de ${l.por}. ${l.enviada ? 'Ya se envió.' : 'Todavía no se ha enviado.'} Al pagarla, anótelo en Anotar pago.</p>`, '', h`<button type="button" class="si" data-a="enviarPdf">Enviar PDF por WhatsApp</button><button type="button" data-a="descargarPdf">Descargar PDF</button><button type="button" class="mal" data-a="anularLiq">Anular</button>`);
+const abrirLiq = id => { const x = nom.liquidaciones?.find(y => y.id === id); x ? abrirDoc('liquidacion', x, x.datos) : HOJA.close() };
+const abrirPago = id => { const x = nom.pagos?.find(y => y.id === id); x ? abrirDoc('pago', x, { tipo: 'recibo', nombre: nombreDe(x.quien_id), cedula: D.equipo.find(u => u.id === x.quien_id)?.cedula || '', hasta: x.fecha, concepto: x.concepto, forma: x.forma, nota: x.nota, por: x.por, total: x.valor, meses: [], lineas: [], pagos: [] }) : HOJA.close() };
+/* El PDF se arma al abrir, para que al tocar Enviar el menú del celular salga enseguida. */
+async function abrirDoc(que, x, c) {
+  const k = ctx = { que, x, c }, sube = (id, t) => h`<label><input type="file" id="s-${id}" accept="image/*"><span>${t}</span></label>`;
+  hoja('', TIPOS[c.tipo], h`${resumenLiq(c)}<p class="${x.firma || x.aceptacion ? 'sub' : 'rojo'}" style="margin-top:10px">${x.firma ? 'Firmado en la aplicación.' : x.aceptacion ? 'Aceptado por WhatsApp.' : 'Falta la firma o la aceptación de ella.'}${que === 'pago' && x.comprobante && ' Con comprobante de la transferencia.'}</p>${que === 'liquidacion' && h`<p class="sub">Visto bueno de ${x.por}. ${x.enviada ? 'Ya se envió.' : 'Todavía no se ha enviado.'} Al pagarla, anótelo en Anotar pago.</p>`}
+  <div id="soportes"></div><div class="chips" style="margin-top:14px">${!x.firma && sube('aceptacion', x.aceptacion ? 'Cambiar captura de WhatsApp' : 'Adjuntar captura de WhatsApp')}${que === 'pago' && sube('comprobante', x.comprobante ? 'Cambiar comprobante' : 'Adjuntar comprobante')}</div>`, '',
+    h`${!x.firma && h`<button type="button" class="si" data-a="firmar">Firmar aquí</button>`}<button type="button" class="si" data-a="enviarPdf">Enviar PDF por WhatsApp</button><button type="button" data-a="descargarPdf">Descargar PDF</button><button type="button" class="mal" data-a="anularDoc">Anular</button>`);
+  const er = HOJA.querySelector('.error');
+  try {
+    const ids = [x.firma, x.aceptacion, x.comprobante].filter(Boolean), sop = ids.length ? await api('soportes', { p_ids: ids }) : {}; const f = await hacerPdf(c, sop); if (ctx !== k) return; k.pdf = f;
+    document.getElementById('soportes').innerHTML = h`${['firma', 'aceptacion', 'comprobante'].filter(n => sop[n]).map(n => h`<figure><img src="${JPG + sop[n].foto}" alt="${n}"><figcaption>${{ firma: 'Firma', aceptacion: 'Aceptación por WhatsApp', comprobante: 'Comprobante' }[n]}, ${cuandoFue(sop[n].en)}</figcaption></figure>`)}`.s;
+  } catch (e) { if (ctx === k) er.textContent = e.message }
+}
+async function subirSoporte(clase, foto, texto = '') {
+  const { que, x } = ctx; await api('guardar_soporte', { p_que: que, p_id: x.id, p_clase: clase, p_foto: foto, p_texto: texto }); await cargarPagos(); (que === 'pago' ? abrirPago : abrirLiq)(x.id); avisar(clase === 'firma' ? 'Firma guardada' : 'Imagen guardada');
 }
 Object.assign(formularios, {
+  async anularDoc(f) { const { que, x } = ctx; await api(que === 'pago' ? 'anular_pago' : 'anular_liquidacion', { p_que: 'pago', p_id: x.id, p_motivo: f.get('motivo') || '' }); avisar('Anulado') },
   async tarifa(f) { await api('guardar_tarifa', { p: { quien_id: deQuien, desde: f.get('desde'), valor: aPesos(f.get('valor')), auxilio: aPesos(f.get('auxilio')), prestaciones: !!f.get('prestaciones') } }); avisar('Guardado') },
   async diaPago(f, v) { await api('confirmar_dias', { p_hoy: hoy(), p_dias: [{ quien_id: ctx.q, fecha: ctx.f || f.get('fecha'), cantidad: v === 'no' ? 0 : +f.get('cantidad'), valor: aPesos(f.get('valor')), nota: f.get('nota').trim() }] }); avisar('Guardado') },
-  async pago(f) { await api('guardar_pago', { p_hoy: hoy(), p: { id: ctx.id, quien_id: ctx.q, valor: aPesos(f.get('valor')), concepto: f.get('concepto'), forma: f.get('forma'), fecha: f.get('fecha'), nota: f.get('nota').trim() } }); avisar('Pago anotado') },
+  async pago(f) { await api('guardar_pago', { p_hoy: hoy(), p: { id: ctx.id, quien_id: ctx.q, valor: aPesos(f.get('valor')), concepto: f.get('concepto'), forma: f.get('forma'), fecha: f.get('fecha'), nota: f.get('nota').trim() } }); await cargarPagos(); abrirPago(ctx.id); avisar('Pago anotado'); return true },
   async preparar(f) {
     const p = { quien_id: deQuien, tipo: f.get('tipo'), desde: f.get('desde'), hasta: f.get('hasta'), hoy: hoy() }, c = await api('calcular', { p }); ctx = { p, c };
     const nada = p.tipo !== 'cuenta' && !c.valor && !c.total;
     hoja('', `${TIPOS[p.tipo]}, en borrador`, h`${nada ? h`<p>No hay días sin liquidar hasta esa fecha.</p>` : resumenLiq(c)}${c.sin_confirmar > 0 && h`<p class="pend" style="margin:14px 0 0">Hay <b>${c.sin_confirmar} ${c.sin_confirmar > 1 ? 'turnos' : 'turno'}</b> sin confirmar hasta esa fecha. No están en esta cuenta.</p>`}`, '', !nada && h`<button type="button" class="si" data-a="aprobar">Dar visto bueno</button>`); return true;
   }
 });
-document.addEventListener('change', e => { if (e.target.id === 'g-tipo') { const t = e.target.value; document.getElementById('g-nota').textContent = NOTAS[t]; document.getElementById('g-de').hidden = t !== 'cuenta'; document.getElementById('g-hasta').value = masLejos(finDe(t)) } });
+document.addEventListener('change', async e => {
+  if (/^s-(aceptacion|comprobante)$/.test(e.target.id) && e.target.files[0]) { const er = HOJA.querySelector('.error'), k = ctx; er.textContent = ''; avisar('Guardando la imagen…'); try { const f = await reducir(e.target.files[0]); if (ctx === k) await subirSoporte(e.target.id.slice(2), f.foto) } catch (x) { er.textContent = x.message } return }
+  if (e.target.id === 'g-tipo') { const t = e.target.value; document.getElementById('g-nota').textContent = NOTAS[t]; document.getElementById('g-de').hidden = t !== 'cuenta'; document.getElementById('g-hasta').value = masLejos(finDe(t)) } });
 
 
 /* ---------- eventos ---------- */
@@ -841,7 +876,7 @@ document.addEventListener('change', async e => {
   if (e.target.id === 't-rep') { document.getElementById('t-dias').hidden = e.target.value !== 'semana'; document.getElementById('t-has').hidden = !e.target.value; return }
   if (e.target.name === 'tipo' && e.target.type === 'radio') { document.getElementById('p-bebe').hidden = e.target.value !== 'bebe'; return }
   if (e.target.id === 'c-med') return ponerFoto(D.medicinas.find(m => m.id === e.target.value));
-  if (e.target.type === 'file' && e.target.files[0]) {
+  if (e.target.type === 'file' && e.target.id.startsWith('m-') && e.target.files[0]) {
     const f = e.target.form, er = f.querySelector('.error'), b = f.querySelector('button.si[value]'), c = ctx; b.disabled = true; er.textContent = '';
     try { c.foto = await reducir(e.target.files[0]); if (ctx === c) verPrevia(JPG + c.foto.foto) } catch (x) { er.textContent = x.message } b.disabled = false; e.target.value = ''; return;
   } if (e.target.id === 'paciente') cambiarPersona(e.target.value);
